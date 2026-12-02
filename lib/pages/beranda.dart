@@ -113,33 +113,31 @@ class _BerandaState extends State<Beranda> {
               lebarMinimum: 148,
               kolomMaksimal: 4,
               children: [
-                _ringkasan(
-                  context,
-                  'Total laporan',
-                  _laporan.length,
-                  Icons.receipt_long_outlined,
-                  MenuWarga.riwayat,
+                KartuRingkasanGlow(
+                  label: 'Total laporan',
+                  angka: _laporan.length,
+                  icon: Icons.receipt_long_outlined,
+                  onTap: () => _buka(MenuWarga.riwayat.route),
                 ),
-                _ringkasan(
-                  context,
-                  'Klarifikasi',
-                  perluKlarifikasi,
-                  Icons.chat_bubble_outline,
-                  MenuWarga.riwayat,
+                KartuRingkasanGlow(
+                  label: 'Klarifikasi',
+                  angka: perluKlarifikasi,
+                  icon: Icons.chat_bubble_outline,
+                  aksenJingga: true,
+                  onTap: () => _buka(MenuWarga.riwayat.route),
                 ),
-                _ringkasan(
-                  context,
-                  'Selesai',
-                  selesai,
-                  Icons.task_alt,
-                  MenuWarga.riwayat,
+                KartuRingkasanGlow(
+                  label: 'Selesai',
+                  angka: selesai,
+                  icon: Icons.task_alt,
+                  onTap: () => _buka(MenuWarga.riwayat.route),
                 ),
-                _ringkasan(
-                  context,
-                  'Belum dibaca',
-                  _belumDibaca,
-                  Icons.notifications_outlined,
-                  MenuWarga.notifikasi,
+                KartuRingkasanGlow(
+                  label: 'Belum dibaca',
+                  angka: _belumDibaca,
+                  icon: Icons.notifications_outlined,
+                  aksenJingga: true,
+                  onTap: () => _buka(MenuWarga.notifikasi.route),
                 ),
               ],
             ),
@@ -236,66 +234,70 @@ class _BerandaState extends State<Beranda> {
       builder: (context, batas) {
         final lebar = batas.maxWidth >= 680;
         return ClipRRect(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           child: DecoratedBox(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                colors: [AppTheme.hijauGelap, AppTheme.hijauSedang],
+                colors: [AppTheme.biruDalam, AppTheme.biruKobalt],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
             ),
-            child: Stack(
-              children: [
-                if (lebar)
-                  const Positioned(
-                    right: 40,
-                    top: 18,
-                    bottom: 18,
-                    child: ExcludeSemantics(
-                      child: Icon(
-                        Icons.location_on_outlined,
-                        size: 138,
-                        color: Color(0x55CCEDAD),
-                      ),
+            child: Padding(
+              padding: EdgeInsets.all(lebar ? 28 : 20),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                spacing: 20,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 10,
+                      children: [
+                        Text(
+                          _nama.isEmpty ? 'Beranda Warga' : 'Halo, $_nama',
+                          style:
+                              (lebar
+                                      ? tema.textTheme.headlineMedium
+                                      : tema.textTheme.headlineSmall)
+                                  ?.copyWith(color: Colors.white),
+                        ),
+                        const Text(
+                          'Laporkan tumpukan sampah di Kota Bandung dan pantau penanganannya.',
+                          style: TextStyle(
+                            color: Color(0xFFDCE8FF),
+                            height: 1.45,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: AppTheme.biruKobalt,
+                            minimumSize: const Size(176, 48),
+                          ),
+                          onPressed: _memuat
+                              ? null
+                              : () => _buka(MenuWarga.buatLaporan.route),
+                          icon: const Icon(
+                            Icons.add_circle,
+                            color: AppTheme.jinggaBara,
+                          ),
+                          label: const Text('Buat Laporan'),
+                        ),
+                      ],
                     ),
                   ),
-                Padding(
-                  padding: EdgeInsets.all(lebar ? 30 : 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 10,
-                    children: [
-                      Text(
-                        _nama.isEmpty ? 'Dashboard Warga' : 'Halo, $_nama',
-                        style:
-                            (lebar
-                                    ? tema.textTheme.headlineLarge
-                                    : tema.textTheme.headlineSmall)
-                                ?.copyWith(color: Colors.white),
+                  if (lebar)
+                    const ExcludeSemantics(
+                      child: LogoGlow(
+                        ukuran: 84,
+                        radius: 20,
+                        bingkaiTerang: true,
                       ),
-                      const Text(
-                        'Laporkan tumpukan sampah dan pantau penanganannya.',
-                        style: TextStyle(
-                          color: Color(0xFFE1F4E7),
-                          height: 1.45,
-                        ),
-                      ),
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppTheme.aksenTerang,
-                          foregroundColor: AppTheme.hijauGelap,
-                        ),
-                        onPressed: _memuat
-                            ? null
-                            : () => _buka(MenuWarga.buatLaporan.route),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Buat Laporan'),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -303,72 +305,83 @@ class _BerandaState extends State<Beranda> {
     );
   }
 
-  Widget _ringkasan(
-    BuildContext context,
-    String judul,
-    int angka,
-    IconData icon,
-    MenuWarga menu,
-  ) {
-    final tema = Theme.of(context);
-    return Card(
-      child: InkWell(
-        onTap: () => _buka(menu.route),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 4,
-            children: [
-              Icon(icon, color: tema.colorScheme.primary, size: 20),
-              Text('$angka', style: tema.textTheme.headlineSmall),
-              Text(judul, style: tema.textTheme.bodySmall),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _kartuLaporan(BuildContext context, LaporanSampah laporan) {
     final tema = Theme.of(context);
+    final skema = tema.colorScheme;
+    final labelStatus = laporan.statusPenanganan == StatusPenanganan.baru
+        ? 'Menunggu verifikasi'
+        : laporan.statusPenanganan.nilaiDatabase;
     return Card(
       child: InkWell(
-        onTap: () => Navigator.push<void>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => DetailLaporanTersimpan(
-              idLaporan: laporan.idLaporan!,
-              idWarga: widget.idWarga,
-              namaWarga: _nama,
+        onTap: () async {
+          await Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => DetailLaporanTersimpan(
+                idLaporan: laporan.idLaporan!,
+                idWarga: widget.idWarga,
+                namaWarga: _nama,
+              ),
             ),
-          ),
-        ),
+          );
+          if (mounted) await _muat();
+        },
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 6,
+            spacing: 8,
             children: [
-              Wrap(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
-                    laporan.kodeLaporan ?? 'Laporan',
-                    style: tema.textTheme.titleMedium,
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          laporan.kodeLaporan ?? 'Laporan',
+                          style: tema.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        LabelGlow(labelStatus),
+                      ],
+                    ),
                   ),
-                  LabelGlow(laporan.statusPenanganan.nilaiDatabase),
+                  Icon(
+                    Icons.chevron_right,
+                    size: 20,
+                    color: skema.onSurfaceVariant,
+                  ),
                 ],
               ),
               Text(
-                laporan.namaKategoriSaatKirim ??
-                    _namaKategori(laporan.idKategori),
+                '${laporan.kecamatan} · ${laporan.deskripsiLokasi}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: tema.textTheme.bodyMedium,
               ),
-              Text(
-                waktuWibWarga(laporan.dibuatAtUtc),
-                style: tema.textTheme.bodySmall,
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    laporan.namaKategoriSaatKirim ??
+                        _namaKategori(laporan.idKategori),
+                    style: tema.textTheme.bodySmall?.copyWith(
+                      color: skema.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    waktuWibWarga(laporan.dibuatAtUtc),
+                    style: tema.textTheme.bodySmall,
+                  ),
+                ],
               ),
             ],
           ),

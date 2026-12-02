@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,9 +9,72 @@ import '../models/laporan_sampah.dart';
 import '../models/referensi_laporan.dart';
 import '../models/titik_laporan.dart';
 import '../services/layanan_foto.dart';
+import '../services/layanan_kamera.dart';
 import '../services/pemeriksaan_foto.dart';
 
 const _tetap = Object();
+
+/// Jumlah slot bukti foto pada satu laporan.
+const jumlahSlotFoto = 3;
+
+/// Panduan pengambilan untuk tiap slot.
+const panduanSlotFoto = <({String judul, String panduan})>[
+  (
+    judul: 'Area dari jarak jauh',
+    panduan: 'Perlihatkan lingkungan sekitar dan patokan lokasi.',
+  ),
+  (
+    judul: 'Sudut lain',
+    panduan: 'Perlihatkan kondisi sampah dari arah yang berbeda.',
+  ),
+  (
+    judul: 'Detail sampah',
+    panduan: 'Perlihatkan kondisi sampah dari dekat dan jarak aman.',
+  ),
+];
+
+/// Keadaan satu slot foto. Pesan ditempatkan pada slot yang bermasalah agar
+/// Warga cukup memperbaiki slot tersebut.
+class SlotFoto {
+  const SlotFoto({
+    this.foto,
+    this.memproses = false,
+    this.memuatLokasi = false,
+    this.pesan,
+    this.pesanLokasi,
+    this.pesanMirip,
+  });
+
+  final FotoLaporan? foto;
+  final bool memproses;
+  final bool memuatLokasi;
+  final String? pesan;
+  final String? pesanLokasi;
+  final String? pesanMirip;
+
+  bool get siap => foto != null && pesanMirip == null;
+  bool get sibuk => memproses || memuatLokasi;
+
+  SlotFoto copyWith({
+    Object? foto = _tetap,
+    bool? memproses,
+    bool? memuatLokasi,
+    Object? pesan = _tetap,
+    Object? pesanLokasi = _tetap,
+    Object? pesanMirip = _tetap,
+  }) => SlotFoto(
+    foto: identical(foto, _tetap) ? this.foto : foto as FotoLaporan?,
+    memproses: memproses ?? this.memproses,
+    memuatLokasi: memuatLokasi ?? this.memuatLokasi,
+    pesan: identical(pesan, _tetap) ? this.pesan : pesan as String?,
+    pesanLokasi: identical(pesanLokasi, _tetap)
+        ? this.pesanLokasi
+        : pesanLokasi as String?,
+    pesanMirip: identical(pesanMirip, _tetap)
+        ? this.pesanMirip
+        : pesanMirip as String?,
+  );
+}
 
 class BuatLaporanState {
   BuatLaporanState({
@@ -23,18 +87,17 @@ class BuatLaporanState {
     this.deskripsiLokasi = '',
     this.idKategori,
     Set<int> jenisDipilih = const <int>{},
-    List<FotoLaporan> foto = const [],
+    List<SlotFoto> slotFoto = const [SlotFoto(), SlotFoto(), SlotFoto()],
     this.lokasi,
     this.referensiSiap = false,
     this.memuatReferensi = false,
-    this.memprosesFoto = false,
     this.menyimpan = false,
     this.pesanError,
     this.hasilSimpan,
   }) : daftarKategori = List<KategoriLaporan>.unmodifiable(daftarKategori),
        daftarJenisSampah = List<JenisSampah>.unmodifiable(daftarJenisSampah),
        jenisDipilih = Set<int>.unmodifiable(jenisDipilih),
-       foto = List<FotoLaporan>.unmodifiable(foto);
+       slotFoto = List<SlotFoto>.unmodifiable(slotFoto);
 
   final int idWarga;
   final String kunciKirim;
@@ -45,16 +108,52 @@ class BuatLaporanState {
   final String deskripsiLokasi;
   final int? idKategori;
   final Set<int> jenisDipilih;
-  final List<FotoLaporan> foto;
+  final List<SlotFoto> slotFoto;
   final TitikLaporan? lokasi;
   final bool referensiSiap;
   final bool memuatReferensi;
-  final bool memprosesFoto;
   final bool menyimpan;
   final String? pesanError;
   final LaporanSampah? hasilSimpan;
 
-  bool get sibuk => memuatReferensi || memprosesFoto || menyimpan;
+  /// Foto yang sudah terisi, berurutan menurut slot.
+  List<FotoLaporan> get foto => [
+    for (final slot in slotFoto)
+      if (slot.foto != null) slot.foto!,
+  ];
+
+  int get jumlahFotoSiap => slotFoto.where((slot) => slot.siap).length;
+
+  /// Pemrosesan foto tidak mengunci formulir; hanya pengiriman yang menunggu.
+  bool get memprosesFoto => slotFoto.any((slot) => slot.sibuk);
+
+  bool get sibuk => memuatReferensi || menyimpan;
+
+  /// Hal yang masih perlu dilengkapi sebelum laporan dapat dikirim.
+  List<String> get kekurangan {
+    final daftar = <String>[];
+    if (lokasi == null) daftar.add('Pilih dan konfirmasi titik lokasi sampah.');
+    if (idKategori == null) daftar.add('Pilih kategori laporan.');
+    if (jenisDipilih.isEmpty) daftar.add('Pilih minimal satu jenis sampah.');
+    final panjang = deskripsiLaporan.trim().runes.length;
+    if (panjang < 10) {
+      daftar.add('Isi deskripsi laporan minimal 10 karakter.');
+    }
+    final kosong = [
+      for (var i = 0; i < slotFoto.length; i++)
+        if (slotFoto[i].foto == null) i + 1,
+    ];
+    if (kosong.isNotEmpty) {
+      daftar.add('Ambil Foto ${kosong.join(' dan ')}.');
+    }
+    for (var i = 0; i < slotFoto.length; i++) {
+      if (slotFoto[i].pesanMirip != null) {
+        daftar.add('Ganti Foto ${i + 1}: terlalu mirip dengan foto lain.');
+      }
+    }
+    if (memprosesFoto) daftar.add('Tunggu pemeriksaan foto selesai.');
+    return daftar;
+  }
 
   String? get pesanValidasi {
     if (!referensiSiap || namaWarga.trim().isEmpty) {
@@ -65,8 +164,15 @@ class BuatLaporanState {
     if (panjangDeskripsi < 10 || panjangDeskripsi > 2000) {
       return 'Deskripsi laporan harus berisi 10 sampai 2.000 karakter.';
     }
-    if (foto.length != 3) {
-      return 'Sertakan tepat 3 foto laporan.';
+    if (memprosesFoto) {
+      return 'Foto sedang diperiksa. Tunggu sebentar.';
+    }
+    if (slotFoto.any((slot) => slot.foto == null)) {
+      return 'Ambil ketiga foto laporan. $jumlahFotoSiap dari 3 foto siap.';
+    }
+    for (var i = 0; i < slotFoto.length; i++) {
+      final mirip = slotFoto[i].pesanMirip;
+      if (mirip != null) return mirip;
     }
     if (idKategori == null ||
         !daftarKategori.any(
@@ -105,11 +211,10 @@ class BuatLaporanState {
     String? deskripsiLokasi,
     Object? idKategori = _tetap,
     Set<int>? jenisDipilih,
-    List<FotoLaporan>? foto,
+    List<SlotFoto>? slotFoto,
     Object? lokasi = _tetap,
     bool? referensiSiap,
     bool? memuatReferensi,
-    bool? memprosesFoto,
     bool? menyimpan,
     Object? pesanError = _tetap,
     Object? hasilSimpan = _tetap,
@@ -126,11 +231,10 @@ class BuatLaporanState {
           ? this.idKategori
           : idKategori as int?,
       jenisDipilih: jenisDipilih ?? this.jenisDipilih,
-      foto: foto ?? this.foto,
+      slotFoto: slotFoto ?? this.slotFoto,
       lokasi: identical(lokasi, _tetap) ? this.lokasi : lokasi as TitikLaporan?,
       referensiSiap: referensiSiap ?? this.referensiSiap,
       memuatReferensi: memuatReferensi ?? this.memuatReferensi,
-      memprosesFoto: memprosesFoto ?? this.memprosesFoto,
       menyimpan: menyimpan ?? this.menyimpan,
       pesanError: identical(pesanError, _tetap)
           ? this.pesanError
@@ -147,13 +251,33 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
     required int idWarga,
     DatabaseHelper? databaseHelper,
     LayananFoto? layananFoto,
+    LayananPosisiPengambilan? layananPosisi,
+    Future<String?> Function(double latitude, double longitude)? cariKeterangan,
+    DateTime Function()? sekarang,
   }) : _database = databaseHelper ?? DatabaseHelper.instance,
        _layananFoto = layananFoto ?? const LayananFoto(),
+       _posisi = layananPosisi ?? const LayananPosisiPerangkat(),
+       _cariKeterangan = cariKeterangan ?? cariKeteranganLokasiFoto,
+       _sekarang = sekarang ?? DateTime.now,
        super(BuatLaporanState(idWarga: idWarga, kunciKirim: _buatKunciKirim()));
+
+  /// Jeda terlama antara jepretan dan posisi yang dipakai sebagai lokasi foto.
+  static const toleransiPosisi = Duration(minutes: 2);
+
+  /// Batas waktu untuk mencoba ulang lokasi sebuah foto.
+  static const batasCobaLagiLokasi = Duration(minutes: 15);
+
+  /// Foto kamera boleh lebih besar dari 2 MB sebelum dikompres.
+  static const batasMasukanKameraByte = 12 * 1000 * 1000;
 
   final DatabaseHelper _database;
   final LayananFoto _layananFoto;
+  final LayananPosisiPengambilan _posisi;
+  final Future<String?> Function(double latitude, double longitude)
+  _cariKeterangan;
+  final DateTime Function() _sekarang;
   Object? _galatTerakhir;
+  final _nomorSlot = List<int>.filled(jumlahSlotFoto, 0);
 
   // Dapat diperiksa melalui debugger tanpa menampilkan SQL kepada pengguna.
   Object? get galatTerakhir => _galatTerakhir;
@@ -204,9 +328,7 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
           daftarKategori: kategori,
           daftarJenisSampah: jenis,
           idKategori: kategoriMasihAda ? state.idKategori : null,
-          jenisDipilih: state.jenisDipilih
-              .where(jenisTersedia.contains)
-              .toSet(),
+          jenisDipilih: state.jenisDipilih.where(jenisTersedia.contains).toSet(),
           memuatReferensi: false,
           referensiSiap: true,
           pesanError: null,
@@ -277,49 +399,295 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
     emit(state.copyWith(lokasi: null, pesanError: null));
   }
 
-  Future<void> tambahFoto() async {
-    if (isClosed || !_bolehUbah) return;
-    if (state.foto.length >= 3) {
-      emit(state.copyWith(pesanError: 'Maksimal 3 foto untuk satu laporan.'));
-      return;
-    }
+  bool _slotValid(int slot) => slot >= 1 && slot <= jumlahSlotFoto;
 
-    _galatTerakhir = null;
-    final kapasitas = 3 - state.foto.length;
-    emit(state.copyWith(memprosesFoto: true, pesanError: null));
+  bool get _bolehUbahFoto => !state.menyimpan && state.hasilSimpan == null;
+
+  void _ubahSlot(int slot, SlotFoto Function(SlotFoto lama) ubah) {
+    if (isClosed) return;
+    final daftar = List<SlotFoto>.of(state.slotFoto);
+    daftar[slot - 1] = ubah(daftar[slot - 1]);
+    emit(state.copyWith(slotFoto: daftar));
+  }
+
+  /// Menerima hasil kamera untuk satu slot. Hanya slot tersebut yang diganti;
+  /// slot lain tidak berubah. Jika pemrosesan gagal, foto lama tetap dipakai.
+  Future<void> terimaFotoKamera(int slot, HasilKamera hasil) async {
+    if (isClosed || !_slotValid(slot) || !_bolehUbahFoto) return;
+    if (state.slotFoto[slot - 1].sibuk) return;
+
+    final nomor = ++_nomorSlot[slot - 1];
+    _ubahSlot(
+      slot,
+      (lama) =>
+          lama.copyWith(memproses: true, pesan: null, pesanLokasi: null),
+    );
 
     try {
-      final tambahan = await _layananFoto.pilihFoto(
-        kapasitasTersisa: kapasitas,
+      final lokasiMenunggu = _tungguLokasi(hasil);
+      final foto = await PemeriksaanFoto.siapkan(
+        namaBerkas: hasil.namaBerkas,
+        bytes: hasil.bytes,
+        batasMasukanByte: batasMasukanKameraByte,
       );
-      if (isClosed) return;
-      final semua = [...state.foto, ...tambahan];
-      final hasil = await PemeriksaanFoto.bandingkan(semua);
-      final peringatan = PemeriksaanFoto.pesanFotoIdentik(hasil);
-      if (peringatan != null) throw FormatException(peringatan);
-      if (isClosed) return;
+      final lokasi = await lokasiMenunggu;
 
-      emit(state.copyWith(foto: semua, memprosesFoto: false, pesanError: null));
+      final posisi = lokasi.posisi;
+      final selisih = posisi?.waktuUtc.difference(hasil.diambilAtUtc).abs();
+      final posisiSah = posisi != null && selisih! <= toleransiPosisi;
+      final alasan = posisiSah
+          ? null
+          : (lokasi.alasan ??
+                (posisi == null
+                    ? AlasanPosisiGagal.tidakTersedia
+                    : AlasanPosisiGagal.kedaluwarsa));
+      final keterangan = posisiSah
+          ? await _cariKeterangan(posisi.latitude, posisi.longitude)
+          : null;
+
+      final metadata = MetadataPengambilan.kamera(
+        slot: slot,
+        diambilAtUtc: hasil.diambilAtUtc,
+        latitude: posisiSah ? posisi.latitude : null,
+        longitude: posisiSah ? posisi.longitude : null,
+        akurasiMeter: posisiSah ? posisi.akurasiMeter : null,
+        keteranganLokasi: keterangan,
+      );
+      final lengkap = PemeriksaanFoto.denganMetadata(foto, metadata);
+      if (isClosed || nomor != _nomorSlot[slot - 1]) return;
+
+      _ubahSlot(
+        slot,
+        (lama) => lama.copyWith(
+          foto: lengkap,
+          memproses: false,
+          pesan: null,
+          pesanLokasi: alasan?.pesan,
+          pesanMirip: null,
+        ),
+      );
+      emit(state.copyWith(pesanError: null));
+      await _periksaKemiripan();
     } catch (galat) {
-      if (isClosed) return;
-      emit(
-        state.copyWith(
-          memprosesFoto: false,
-          pesanError: _pesanGalat(
-            galat,
-            'Foto belum dapat ditambahkan. Coba pilih kembali.',
-          ),
+      if (isClosed || nomor != _nomorSlot[slot - 1]) return;
+      _galatTerakhir = galat;
+      _ubahSlot(
+        slot,
+        (lama) => lama.copyWith(
+          memproses: false,
+          pesan: galat is FormatException
+              ? galat.message
+              : 'Foto belum dapat disiapkan. Ambil ulang foto ini.',
         ),
       );
     }
   }
 
-  void hapusFoto(int indeks) {
-    if (isClosed || !_bolehUbah) return;
-    if (indeks < 0 || indeks >= state.foto.length) return;
+  /// Memilih satu foto dari galeri untuk slot tertentu. Foto galeri tidak
+  /// diberi waktu atau koordinat pengambilan yang tidak tersedia.
+  Future<void> pilihFotoGaleri(int slot) async {
+    if (isClosed || !_slotValid(slot) || !_bolehUbahFoto) return;
+    if (state.slotFoto[slot - 1].sibuk) return;
 
-    final daftar = List<FotoLaporan>.of(state.foto)..removeAt(indeks);
-    emit(state.copyWith(foto: daftar, pesanError: null));
+    final nomor = ++_nomorSlot[slot - 1];
+    _ubahSlot(
+      slot,
+      (lama) => lama.copyWith(memproses: true, pesan: null, pesanLokasi: null),
+    );
+    try {
+      final pilihan = await _layananFoto.pilihFoto(kapasitasTersisa: 1);
+      if (isClosed || nomor != _nomorSlot[slot - 1]) return;
+      if (pilihan.isEmpty) {
+        _ubahSlot(slot, (lama) => lama.copyWith(memproses: false));
+        return;
+      }
+      await _simpanFotoGaleri(slot, nomor, pilihan.first);
+    } catch (galat) {
+      if (isClosed || nomor != _nomorSlot[slot - 1]) return;
+      _galatTerakhir = galat;
+      _ubahSlot(
+        slot,
+        (lama) => lama.copyWith(
+          memproses: false,
+          pesan: galat is FormatException
+              ? galat.message
+              : 'Foto galeri belum dapat dibuka. Pilih ulang berkasnya.',
+        ),
+      );
+    }
+  }
+
+  /// Menerima foto galeri yang sudah disiapkan untuk satu slot (berguna untuk
+  /// pengujian maupun alur galeri tanpa pemilih berkas sistem).
+  Future<void> terimaFotoGaleri(int slot, FotoLaporan foto) async {
+    if (isClosed || !_slotValid(slot) || !_bolehUbahFoto) return;
+    if (state.slotFoto[slot - 1].sibuk) return;
+
+    final nomor = ++_nomorSlot[slot - 1];
+    _ubahSlot(
+      slot,
+      (lama) => lama.copyWith(memproses: true, pesan: null, pesanLokasi: null),
+    );
+    await _simpanFotoGaleri(slot, nomor, foto);
+  }
+
+  Future<void> _simpanFotoGaleri(
+    int slot,
+    int nomor,
+    FotoLaporan foto,
+  ) async {
+    final lengkap = PemeriksaanFoto.denganMetadata(
+      foto,
+      MetadataPengambilan.galeri(slot: slot),
+    );
+    if (isClosed || nomor != _nomorSlot[slot - 1]) return;
+    _ubahSlot(
+      slot,
+      (lama) => lama.copyWith(
+        foto: lengkap,
+        memproses: false,
+        pesan: null,
+        pesanLokasi: null,
+        pesanMirip: null,
+      ),
+    );
+    emit(state.copyWith(pesanError: null));
+    await _periksaKemiripan();
+  }
+
+  Future<LokasiPengambilan> _tungguLokasi(HasilKamera hasil) =>
+      hasil.lokasi.timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => (posisi: null, alasan: AlasanPosisiGagal.habisWaktu),
+      );
+
+  /// Mencoba lagi lokasi pengambilan sebuah foto kamera. Hasilnya hanya
+  /// diterima selama foto belum lama diambil; tidak pernah memakai pin laporan.
+  Future<void> cobaLagiLokasi(int slot) async {
+    if (isClosed || !_slotValid(slot) || !_bolehUbahFoto) return;
+    final saatIni = state.slotFoto[slot - 1];
+    final foto = saatIni.foto;
+    final metadata = foto?.metadata;
+    if (foto == null ||
+        metadata == null ||
+        metadata.asal != AsalFoto.kamera ||
+        metadata.lokasiTersedia ||
+        saatIni.sibuk) {
+      return;
+    }
+
+    final diambil = metadata.diambilAtUtc!;
+    if (_sekarang().toUtc().difference(diambil) > batasCobaLagiLokasi) {
+      _ubahSlot(
+        slot,
+        (lama) => lama.copyWith(
+          pesanLokasi:
+              'Waktu jepretan sudah terlalu lama untuk mencatat lokasi. '
+              'Ambil ulang foto ini.',
+        ),
+      );
+      return;
+    }
+
+    final nomor = ++_nomorSlot[slot - 1];
+    _ubahSlot(
+      slot,
+      (lama) => lama.copyWith(memuatLokasi: true, pesanLokasi: null),
+    );
+    try {
+      final lokasi = await _posisi.cari();
+      final posisi = lokasi.posisi;
+      if (isClosed || nomor != _nomorSlot[slot - 1]) return;
+      if (posisi == null) {
+        _ubahSlot(
+          slot,
+          (lama) => lama.copyWith(
+            memuatLokasi: false,
+            pesanLokasi: (lokasi.alasan ?? AlasanPosisiGagal.tidakTersedia)
+                .pesan,
+          ),
+        );
+        return;
+      }
+      final keterangan = await _cariKeterangan(
+        posisi.latitude,
+        posisi.longitude,
+      );
+      if (isClosed || nomor != _nomorSlot[slot - 1]) return;
+      final baru = PemeriksaanFoto.denganMetadata(
+        foto,
+        MetadataPengambilan.kamera(
+          slot: slot,
+          diambilAtUtc: diambil,
+          latitude: posisi.latitude,
+          longitude: posisi.longitude,
+          akurasiMeter: posisi.akurasiMeter,
+          keteranganLokasi: keterangan,
+        ),
+      );
+      _ubahSlot(
+        slot,
+        (lama) =>
+            lama.copyWith(foto: baru, memuatLokasi: false, pesanLokasi: null),
+      );
+      await _periksaKemiripan();
+    } catch (galat) {
+      if (isClosed || nomor != _nomorSlot[slot - 1]) return;
+      _galatTerakhir = galat;
+      _ubahSlot(
+        slot,
+        (lama) => lama.copyWith(
+          memuatLokasi: false,
+          pesanLokasi: AlasanPosisiGagal.tidakTersedia.pesan,
+        ),
+      );
+    }
+  }
+
+  /// Membandingkan semua pasangan slot (1-2, 1-3, 2-3) pada citra tanpa
+  /// stempel dan menandai kedua slot yang terlalu mirip.
+  Future<void> _periksaKemiripan() async {
+    if (isClosed) return;
+    final terisi = <int>[
+      for (var i = 0; i < state.slotFoto.length; i++)
+        if (state.slotFoto[i].foto != null) i + 1,
+    ];
+    final daftarFoto = [
+      for (final slot in terisi) state.slotFoto[slot - 1].foto!,
+    ];
+    final pesanPerSlot = <int, List<String>>{};
+
+    if (daftarFoto.length >= 2) {
+      final pasangan = await PemeriksaanFoto.bandingkan(daftarFoto);
+      for (final item in pasangan) {
+        if (!PemeriksaanFoto.terlaluMirip(item)) continue;
+        final a = terisi[item.pertama - 1];
+        final b = terisi[item.kedua - 1];
+        final pesan = PemeriksaanFoto.pesanKemiripan(a, b);
+        pesanPerSlot.putIfAbsent(a, () => []).add(pesan);
+        pesanPerSlot.putIfAbsent(b, () => []).add(pesan);
+      }
+    }
+    if (isClosed) return;
+
+    // Foto lain mungkin berubah selama perbandingan; hasil lama dibuang.
+    final terisiSekarang = <int>[
+      for (var i = 0; i < state.slotFoto.length; i++)
+        if (state.slotFoto[i].foto != null) i + 1,
+    ];
+    var sama = terisiSekarang.length == terisi.length;
+    for (var i = 0; sama && i < terisi.length; i++) {
+      sama =
+          terisiSekarang[i] == terisi[i] &&
+          state.slotFoto[terisi[i] - 1].foto?.hash == daftarFoto[i].hash;
+    }
+    if (!sama) return;
+
+    final daftar = <SlotFoto>[
+      for (var i = 0; i < state.slotFoto.length; i++)
+        state.slotFoto[i].copyWith(pesanMirip: pesanPerSlot[i + 1]?.first),
+    ];
+    emit(state.copyWith(slotFoto: daftar));
   }
 
   Future<LaporanSampah?> kirim() async {
@@ -328,20 +696,48 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
     final form = state;
     if (form.hasilSimpan != null) return form.hasilSimpan;
 
-    final pesan = form.pesanValidasi;
+    if (form.memprosesFoto) {
+      emit(
+        state.copyWith(pesanError: 'Foto sedang diperiksa. Tunggu sebentar.'),
+      );
+      return null;
+    }
+
+    // Validasi ulang kemiripan tepat sebelum kirim, termasuk setelah ada foto
+    // yang diganti.
+    if (form.slotFoto.every((slot) => slot.foto != null)) {
+      try {
+        await _periksaKemiripan();
+      } catch (galat) {
+        if (isClosed) return null;
+        emit(
+          state.copyWith(
+            pesanError: _pesanGalat(
+              galat,
+              'Foto belum dapat diperiksa. Ambil ulang foto yang bermasalah.',
+            ),
+          ),
+        );
+        return null;
+      }
+      if (isClosed) return null;
+    }
+
+    final pesan = state.pesanValidasi;
     if (pesan != null) {
       emit(state.copyWith(pesanError: pesan));
       return null;
     }
 
-    final titik = form.lokasi!;
+    final saatKirim = state;
+    final titik = saatKirim.lokasi!;
     final laporan = LaporanSampah(
-      idWarga: form.idWarga,
-      idKategori: form.idKategori!,
-      deskripsiLaporan: form.deskripsiLaporan.trim(),
-      deskripsiLokasi: form.deskripsiLokasi.trim().isEmpty
+      idWarga: saatKirim.idWarga,
+      idKategori: saatKirim.idKategori!,
+      deskripsiLaporan: saatKirim.deskripsiLaporan.trim(),
+      deskripsiLokasi: saatKirim.deskripsiLokasi.trim().isEmpty
           ? (titik.alamatPeta ?? titik.kecamatan)
-          : form.deskripsiLokasi.trim(),
+          : saatKirim.deskripsiLokasi.trim(),
       alamatPeta: titik.alamatPeta,
       kecamatan: titik.kecamatan,
       latitude: titik.latitude,
@@ -349,7 +745,7 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
       metodeLokasi: titik.metodeLokasi,
       lokasiDikonfirmasiAtUtc: titik.dikonfirmasiAtUtc,
       dibuatAtUtc: DateTime.now().toUtc(),
-      kunciKirim: form.kunciKirim,
+      kunciKirim: saatKirim.kunciKirim,
     );
 
     _galatTerakhir = null;
@@ -358,8 +754,8 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
     try {
       final hasil = await _database.tambahLaporan(
         laporan,
-        idJenisSampah: form.jenisDipilih.toList(growable: false),
-        foto: form.foto,
+        idJenisSampah: saatKirim.jenisDipilih.toList(growable: false),
+        foto: saatKirim.foto,
       );
       if (isClosed) return null;
 
@@ -374,7 +770,8 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
           menyimpan: false,
           pesanError: _pesanGalat(
             galat,
-            'Laporan belum berhasil disimpan. Isian tetap ada; coba lagi.',
+            'Laporan belum berhasil disimpan. Isian dan foto tetap ada; '
+            'coba kirim lagi.',
           ),
         ),
       );
@@ -386,6 +783,9 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
     if (isClosed || state.sibuk) return;
 
     _galatTerakhir = null;
+    for (var i = 0; i < _nomorSlot.length; i++) {
+      _nomorSlot[i]++;
+    }
     emit(
       BuatLaporanState(
         idWarga: state.idWarga,

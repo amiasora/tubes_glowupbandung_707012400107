@@ -9,6 +9,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/foto_laporan.dart';
 import '../models/jadwal_pengangkutan.dart';
+import '../models/ketersediaan_petugas.dart';
 import '../models/klarifikasi_laporan.dart';
 import '../models/laporan_sampah.dart';
 import '../models/notifikasi_laporan.dart';
@@ -24,7 +25,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const String _namaDatabase = 'glowup_bandung.db';
-  static const int _versiDatabase = 10;
+  static const int _versiDatabase = 13;
 
   Future<Database>? _koneksi;
 
@@ -73,6 +74,9 @@ class DatabaseHelper {
         await _buatTabelVersi8(db);
         await _buatTabelVersi9(db);
         await _buatTabelVersi10(db);
+        await _buatTabelVersi11(db);
+        await _buatTabelVersi12(db);
+        await _buatTabelVersi13(db);
       },
       onUpgrade: (db, versiLama, versiBaru) async {
         if (versiLama < 2 && versiBaru >= 2) {
@@ -109,6 +113,18 @@ class DatabaseHelper {
 
         if (versiLama < 10 && versiBaru >= 10) {
           await _buatTabelVersi10(db);
+        }
+
+        if (versiLama < 11 && versiBaru >= 11) {
+          await _buatTabelVersi11(db);
+        }
+
+        if (versiLama < 12 && versiBaru >= 12) {
+          await _buatTabelVersi12(db);
+        }
+
+        if (versiLama < 13 && versiBaru >= 13) {
+          await _buatTabelVersi13(db);
         }
       },
     );
@@ -176,8 +192,138 @@ class DatabaseHelper {
     """);
   }
 
-  // CREATE: laporan, pilihan jenis, foto,
-  // dan status awal disimpan bersama.
+  // Versi 11: metadata pengambilan foto laporan Warga. Hanya menambah kolom
+  // nullable, sehingga database lama terbuka tanpa reset atau kehilangan data.
+  // Foto lama memiliki nilai NULL dan tetap dibaca sebagai foto tanpa data
+  // pengambilan.
+  Future<void> _buatTabelVersi11(
+    Database db,
+  ) async {
+    const perintah = <String>[
+      '''
+      ALTER TABLE foto
+      ADD COLUMN slot_foto INTEGER
+        CHECK (slot_foto IS NULL OR slot_foto BETWEEN 1 AND 3)
+      ''',
+      '''
+      ALTER TABLE foto
+      ADD COLUMN asal_foto TEXT
+        CHECK (asal_foto IS NULL OR asal_foto IN ('Kamera', 'Galeri'))
+      ''',
+      'ALTER TABLE foto ADD COLUMN diambil_at_utc TEXT',
+      '''
+      ALTER TABLE foto
+      ADD COLUMN lat_ambil REAL
+        CHECK (lat_ambil IS NULL OR lat_ambil BETWEEN -90 AND 90)
+      ''',
+      '''
+      ALTER TABLE foto
+      ADD COLUMN lon_ambil REAL
+        CHECK (lon_ambil IS NULL OR lon_ambil BETWEEN -180 AND 180)
+      ''',
+      'ALTER TABLE foto ADD COLUMN akurasi_ambil_m REAL',
+      'ALTER TABLE foto ADD COLUMN keterangan_ambil TEXT',
+      '''
+      ALTER TABLE foto
+      ADD COLUMN status_lokasi_ambil TEXT
+        CHECK (
+          status_lokasi_ambil IS NULL
+          OR status_lokasi_ambil IN ('Tersedia', 'Tidak tersedia', 'Tidak berlaku')
+        )
+      ''',
+    ];
+
+    for (final sql in perintah) {
+      await db.execute(sql);
+    }
+  }
+
+  // Versi 12: kode pegawai pada petugas dan tabel ketersediaan mingguan per
+  // satu jam. Database lama tetap terbuka tanpa reset atau menghapus data.
+  Future<void> _buatTabelVersi12(
+    Database db,
+  ) async {
+    await db.execute(
+      'ALTER TABLE petugas ADD COLUMN kode_pegawai TEXT',
+    );
+
+    await db.execute("""
+      UPDATE petugas
+      SET kode_pegawai = 'PTG-' || printf('%03d', id_petugas)
+      WHERE kode_pegawai IS NULL
+    """);
+
+    await db.execute('''
+      CREATE UNIQUE INDEX idx_petugas_kode_pegawai
+      ON petugas(kode_pegawai)
+    ''');
+
+    await db.execute('''
+      CREATE TABLE ketersediaan_petugas (
+        id_ketersediaan INTEGER PRIMARY KEY AUTOINCREMENT,
+        kode_pegawai TEXT NOT NULL
+          REFERENCES petugas(kode_pegawai),
+        hari TEXT NOT NULL
+          CHECK (
+            hari IN (
+              'Senin',
+              'Selasa',
+              'Rabu',
+              'Kamis',
+              'Jumat',
+              'Sabtu',
+              'Minggu'
+            )
+          ),
+        jam_mulai TEXT NOT NULL
+          CHECK (
+            length(jam_mulai) = 5
+            AND substr(jam_mulai, 3, 1) = ':'
+          ),
+        jam_selesai TEXT NOT NULL
+          CHECK (
+            length(jam_selesai) = 5
+            AND substr(jam_selesai, 3, 1) = ':'
+            AND jam_selesai > jam_mulai
+          ),
+        diperbarui_at_utc TEXT NOT NULL,
+        UNIQUE (
+          kode_pegawai,
+          hari,
+          jam_mulai,
+          jam_selesai
+        )
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX idx_ketersediaan_pegawai_hari
+      ON ketersediaan_petugas(
+        kode_pegawai,
+        hari,
+        jam_mulai
+      )
+    ''');
+  }
+
+  // Versi 13: peran operasional ('Driver' atau 'Petugas Angkut') pada master
+  // petugas. Kolom bersifat nullable agar data lama tidak ditebak secara
+  // otomatis (tetap NULL -> tampil "Belum diatur") dan seluruh petugas, slot
+  // ketersediaan, serta jadwal yang sudah ada tetap utuh.
+  Future<void> _buatTabelVersi13(
+    Database db,
+  ) async {
+    await db.execute('''
+      ALTER TABLE petugas
+      ADD COLUMN peran_operasional TEXT
+        CHECK (
+          peran_operasional IS NULL
+          OR peran_operasional IN ('Driver', 'Petugas Angkut')
+        )
+    ''');
+  }
+
+  // CREATE: laporan, pilihan jenis, foto,  // dan status awal disimpan bersama.
   Future<LaporanSampah> tambahLaporan(
     LaporanSampah laporan, {
     required List<int> idJenisSampah,
@@ -189,8 +335,14 @@ class DatabaseHelper {
         .toSet()
         .toList(growable: false);
 
-    final daftarFoto =
-        List<FotoLaporan>.unmodifiable(foto);
+    // Urutan penyimpanan mengikuti slot 1-3 agar id_foto menaik sesuai slot.
+    final urut = List<FotoLaporan>.of(foto);
+    if (urut.every((item) => item.metadata != null)) {
+      urut.sort(
+        (a, b) => a.metadata!.slot.compareTo(b.metadata!.slot),
+      );
+    }
+    final daftarFoto = List<FotoLaporan>.unmodifiable(urut);
 
     final db = await database;
 
@@ -526,6 +678,28 @@ class DatabaseHelper {
         throw ArgumentError(
           'Foto harus berformat JPG, JPEG, atau PNG.',
         );
+      }
+    }
+
+    final metadata = foto.map((item) => item.metadata).toList();
+    if (metadata.any((item) => item != null)) {
+      final slot = metadata.map((item) => item?.slot).toSet();
+      if (metadata.any((item) => item == null) ||
+          slot.length != 3 ||
+          !slot.every((nilai) => nilai != null && nilai >= 1 && nilai <= 3)) {
+        throw ArgumentError(
+          'Setiap foto harus menempati satu slot 1 sampai 3.',
+        );
+      }
+      for (final item in metadata.whereType<MetadataPengambilan>()) {
+        final galeriBerdata =
+            item.asal == AsalFoto.galeri &&
+            (item.diambilAtUtc != null || item.lokasiTersedia);
+        final kameraTanpaWaktu =
+            item.asal == AsalFoto.kamera && item.diambilAtUtc == null;
+        if (galeriBerdata || kameraTanpaWaktu) {
+          throw ArgumentError('Data pengambilan foto tidak konsisten.');
+        }
       }
     }
   }
@@ -1027,7 +1201,7 @@ class DatabaseHelper {
     required int idLaporan,
     required int versi,
     required HasilVerifikasi hasil,
-    required String kesimpulan,
+    String kesimpulan = '',
     String? kebutuhanKlarifikasi,
     int? idUsulanLokasi,
   }) async {
@@ -1036,14 +1210,15 @@ class DatabaseHelper {
     final kebutuhan =
         kebutuhanKlarifikasi?.trim() ?? '';
 
-    if (
-      dasar.isEmpty ||
-      dasar.length > 2000
-    ) {
+    if (dasar.length > 2000) {
       throw const GalatVerifikasi(
-        'Isi kesimpulan maksimal 2.000 karakter.',
+        'Catatan keputusan maksimal 2.000 karakter.',
       );
     }
+
+    final alasanSimpan = dasar.isNotEmpty
+        ? dasar
+        : 'Keputusan Admin: ${hasil.label}.';
 
     if (
       hasil == HasilVerifikasi.belumDapatDipastikan &&
@@ -1184,7 +1359,7 @@ class DatabaseHelper {
           'id_admin': idAdmin,
           'hasil': hasil.nilaiLama,
           'hasil_revisi': hasil.label,
-          'alasan': dasar,
+          'alasan': alasanSimpan,
           'kebutuhan_klarifikasi':
               hasil ==
                   HasilVerifikasi.belumDapatDipastikan
@@ -1275,7 +1450,9 @@ class DatabaseHelper {
 
       final isi = mintaKlarifikasi
           ? kebutuhan
-          : dasar;
+          : (dasar.isNotEmpty
+              ? dasar
+              : 'Keputusan verifikasi: ${hasil.label}.');
 
       final ringkasan = isi.runes.length > 250
           ? '${String.fromCharCodes(isi.runes.take(250))}…'
@@ -1302,7 +1479,7 @@ class DatabaseHelper {
   }
 
   Future<void> _pastikanAdminAktif(
-    Transaction txn,
+    DatabaseExecutor txn,
     int idAdmin,
   ) async {
     final admin = await txn.query(
@@ -1381,6 +1558,374 @@ class DatabaseHelper {
       ORDER BY nama ASC, id_petugas ASC
       ''',
       [idAdmin],
+    );
+  }
+
+  Future<List<PetugasOperasional>> ambilDaftarPetugasOperasional(
+    int idAdmin,
+  ) async {
+    final db = await database;
+    await _pastikanAdminAktif(db, idAdmin);
+
+    final rows = await db.query(
+      'petugas',
+      columns: ['id_petugas', 'kode_pegawai', 'nama', 'peran_operasional'],
+      where: 'aktif = ?',
+      whereArgs: [1],
+      orderBy: 'nama ASC, id_petugas ASC',
+    );
+
+    return rows
+        .map((row) {
+          final idPetugas = row['id_petugas'] as int;
+          final kode = (row['kode_pegawai'] as String?)?.trim();
+          return PetugasOperasional(
+            idPetugas: idPetugas,
+            kodePegawai: (kode != null && kode.isNotEmpty)
+                ? kode
+                : 'PTG-${idPetugas.toString().padLeft(3, '0')}',
+            nama: row['nama'] as String,
+            peranOperasional: PeranOperasionalPetugas.dariDatabase(
+              row['peran_operasional'],
+            ),
+          );
+        })
+        .toList(growable: false);
+  }
+
+  /// Menyimpan atau memperbarui peran operasional (`Driver` / `Petugas Angkut`
+  /// atau `null` / Belum diatur) pada data master petugas oleh Admin aktif.
+  /// Tidak mengubah slot ketersediaan maupun penugasan yang sudah tersimpan.
+  Future<PetugasOperasional> perbaruiPeranOperasionalPetugas({
+    required int idAdmin,
+    required int idPetugas,
+    required PeranOperasionalPetugas? peranOperasional,
+  }) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      await _pastikanAdminAktif(txn, idAdmin);
+
+      final lama = await txn.query(
+        'petugas',
+        columns: ['id_petugas', 'kode_pegawai', 'nama'],
+        where: 'id_petugas = ? AND aktif = ?',
+        whereArgs: [idPetugas, 1],
+        limit: 1,
+      );
+      if (lama.isEmpty) {
+        throw const GalatJadwal(
+          'Petugas tidak ditemukan atau sudah tidak aktif.',
+        );
+      }
+
+      await txn.update(
+        'petugas',
+        {'peran_operasional': peranOperasional?.label},
+        where: 'id_petugas = ?',
+        whereArgs: [idPetugas],
+      );
+
+      final row = lama.single;
+      final kode = (row['kode_pegawai'] as String?)?.trim();
+      return PetugasOperasional(
+        idPetugas: idPetugas,
+        kodePegawai: (kode != null && kode.isNotEmpty)
+            ? kode
+            : 'PTG-${idPetugas.toString().padLeft(3, '0')}',
+        nama: row['nama'] as String,
+        peranOperasional: peranOperasional,
+      );
+    });
+  }
+
+  Future<DetailJadwalAktifAdmin?> ambilDetailJadwalAktifAdmin({
+    required int idAdmin,
+    required int idLaporan,
+  }) async {
+    final db = await database;
+
+    final data = await db.rawQuery(
+      '''
+      SELECT
+        j.id_jadwal,
+        j.mulai_at_utc,
+        j.estimasi_selesai_at_utc,
+        j.status_jadwal,
+        j.catatan
+      FROM jadwal AS j
+      WHERE j.id_laporan = ?
+        AND j.aktif = 1
+        AND EXISTS (
+          SELECT 1
+          FROM admin
+          WHERE id_admin = ?
+            AND aktif = 1
+        )
+      ''',
+      [
+        idLaporan,
+        idAdmin,
+      ],
+    );
+
+    if (data.isEmpty) return null;
+
+    final row = data.single;
+    final jadwal = JadwalPengangkutan.fromMap(row);
+
+    final timRows = await db.rawQuery(
+      '''
+      SELECT
+        p.id_petugas,
+        p.kode_pegawai,
+        p.nama,
+        p.peran_operasional,
+        jp.peran_tugas
+      FROM jadwal_petugas AS jp
+      JOIN petugas AS p
+        ON p.id_petugas = jp.id_petugas
+      WHERE jp.id_jadwal = ?
+      ORDER BY
+        jp.peran_tugas DESC,
+        p.nama ASC,
+        p.id_petugas ASC
+      ''',
+      [jadwal.id],
+    );
+
+    final tim = timRows
+        .map(
+          (item) {
+            final idPetugas = item['id_petugas'] as int;
+            final kode = (item['kode_pegawai'] as String?)?.trim();
+            return AnggotaJadwalAdmin(
+              idPetugas: idPetugas,
+              kodePegawai: (kode != null && kode.isNotEmpty)
+                  ? kode
+                  : 'PTG-${idPetugas.toString().padLeft(3, '0')}',
+              nama: item['nama'] as String,
+              peranTugas: item['peran_tugas'] as String,
+              peranOperasional: PeranOperasionalPetugas.dariDatabase(
+                item['peran_operasional'],
+              ),
+            );
+          },
+        )
+        .toList(growable: false);
+
+    return DetailJadwalAktifAdmin(
+      jadwal: jadwal,
+      catatan: (row['catatan'] as String?) ?? '',
+      tim: tim,
+    );
+  }
+
+  /// Membaca kandidat petugas aktif beserta slot ketersediaan mingguan (hari WIB)
+  /// dan deteksi bentrok penugasan pada rentang `[mulai, selesai)`.
+  ///
+  /// Jika [idJadwalDikecualikan] diisi (saat menjadwalkan ulang jadwal aktif),
+  /// jadwal tersebut tidak dihitung sebagai bentrok.
+  Future<HasilKandidatJadwal> ambilKandidatPetugasJadwal({
+    required int idAdmin,
+    required DateTime mulai,
+    required DateTime selesai,
+    int? idJadwalDikecualikan,
+  }) async {
+    if (!selesai.isAfter(mulai)) {
+      throw const GalatJadwal(
+        'Perkiraan selesai harus setelah jam mulai.',
+      );
+    }
+
+    final db = await database;
+    await _pastikanAdminAktif(db, idAdmin);
+
+    final mulaiUtcDt = mulai.toUtc();
+    final selesaiUtcDt = selesai.toUtc();
+    final kebutuhan = hitungKebutuhanSlotWib(mulaiUtcDt, selesaiUtcDt);
+
+    final kolomPetugas = await db.rawQuery('PRAGMA table_info(petugas)');
+    final skemaPeranOperasionalTersedia = kolomPetugas.any(
+      (col) => col['name'] == 'peran_operasional',
+    );
+
+    final daftarPetugas = await db.rawQuery(
+      skemaPeranOperasionalTersedia
+          ? '''
+            SELECT id_petugas, nama, kode_pegawai, peran_operasional
+            FROM petugas
+            WHERE aktif = 1
+            ORDER BY nama ASC, id_petugas ASC
+            '''
+          : '''
+            SELECT id_petugas, nama, kode_pegawai
+            FROM petugas
+            WHERE aktif = 1
+            ORDER BY nama ASC, id_petugas ASC
+            ''',
+    );
+
+    if (daftarPetugas.isEmpty) {
+      return HasilKandidatJadwal(
+        kebutuhan: kebutuhan,
+        skemaPeranOperasionalTersedia: skemaPeranOperasionalTersedia,
+        kandidat: const <KandidatPetugasJadwal>[],
+      );
+    }
+
+    final kodePerPetugas = <int, String>{};
+    for (final row in daftarPetugas) {
+      final id = row['id_petugas'] as int;
+      final kode = (row['kode_pegawai'] as String?)?.trim();
+      kodePerPetugas[id] = (kode != null && kode.isNotEmpty)
+          ? kode
+          : 'PTG-${id.toString().padLeft(3, '0')}';
+    }
+
+    final semuaKode = kodePerPetugas.values.toList(growable: false);
+    final tandaKode = List.filled(semuaKode.length, '?').join(', ');
+
+    final barisSlot = await db.rawQuery(
+      '''
+      SELECT
+        id_ketersediaan,
+        kode_pegawai,
+        hari,
+        jam_mulai,
+        jam_selesai,
+        diperbarui_at_utc
+      FROM ketersediaan_petugas
+      WHERE kode_pegawai IN ($tandaKode)
+      ORDER BY jam_mulai ASC, id_ketersediaan ASC
+      ''',
+      semuaKode,
+    );
+
+    final slotHariPerKode = <String, List<SlotKetersediaan>>{};
+    final totalSlotPerKode = <String, int>{};
+    for (final row in barisSlot) {
+      final slot = SlotKetersediaan.fromMap(row);
+      totalSlotPerKode[slot.kodePegawai] =
+          (totalSlotPerKode[slot.kodePegawai] ?? 0) + 1;
+      if (slot.hari == kebutuhan.hari) {
+        slotHariPerKode.putIfAbsent(slot.kodePegawai, () => []).add(slot);
+      }
+    }
+
+    final semuaId = kodePerPetugas.keys.toList(growable: false);
+    final tandaId = List.filled(semuaId.length, '?').join(', ');
+
+    final barisJadwal = await db.rawQuery(
+      '''
+      SELECT
+        jp.id_petugas,
+        j.id_jadwal,
+        j.mulai_at_utc,
+        j.estimasi_selesai_at_utc,
+        j.status_jadwal,
+        l.kode_laporan
+      FROM jadwal AS j
+      JOIN jadwal_petugas AS jp
+        ON jp.id_jadwal = j.id_jadwal
+      JOIN laporan AS l
+        ON l.id_laporan = j.id_laporan
+      WHERE j.aktif = 1
+        AND j.status_jadwal IN ('Terjadwal', 'Dikerjakan')
+        AND jp.id_petugas IN ($tandaId)
+      ORDER BY j.mulai_at_utc ASC, j.id_jadwal ASC
+      ''',
+      semuaId,
+    );
+
+    final bentrokPerPetugas = <int, List<BentrokPenugasan>>{};
+    for (final row in barisJadwal) {
+      final idJadwal = row['id_jadwal'] as int;
+      if (idJadwalDikecualikan != null && idJadwal == idJadwalDikecualikan) {
+        continue;
+      }
+      final jMulai = DateTime.parse(row['mulai_at_utc'] as String).toUtc();
+      final jSelesai = DateTime.parse(
+        row['estimasi_selesai_at_utc'] as String,
+      ).toUtc();
+      // Interval setengah terbuka [mulai, selesai): jadwal yang berakhir tepat
+      // ketika jadwal lain mulai tidak bertumpang tindih.
+      if (jMulai.isBefore(selesaiUtcDt) && jSelesai.isAfter(mulaiUtcDt)) {
+        final idPetugas = row['id_petugas'] as int;
+        bentrokPerPetugas.putIfAbsent(idPetugas, () => []).add(
+          BentrokPenugasan(
+            idJadwal: idJadwal,
+            kodeLaporan: row['kode_laporan'] as String,
+            mulaiUtc: jMulai,
+            selesaiUtc: jSelesai,
+            status: row['status_jadwal'] as String,
+          ),
+        );
+      }
+    }
+
+    final rentangValid = !kebutuhan.lintasHari &&
+        kebutuhan.jamMulai.isNotEmpty &&
+        kebutuhan.jamMulai.every((j) => j >= 0 && j <= 22);
+
+    final kandidat = <KandidatPetugasJadwal>[];
+    for (final row in daftarPetugas) {
+      final id = row['id_petugas'] as int;
+      final nama = row['nama'] as String;
+      final kode = kodePerPetugas[id]!;
+      final peranOperasional = skemaPeranOperasionalTersedia
+          ? PeranOperasionalPetugas.dariDatabase(row['peran_operasional'])
+          : null;
+
+      final slotHariIni = List<SlotKetersediaan>.unmodifiable(
+        slotHariPerKode[kode] ?? const <SlotKetersediaan>[],
+      );
+      final jamTersedia = {for (final s in slotHariIni) s.jamMulaiAngka};
+      final slotKurang = List<int>.unmodifiable([
+        for (final jam in kebutuhan.jamMulai)
+          if (!jamTersedia.contains(jam)) jam,
+      ]);
+      final daftarBentrok = List<BentrokPenugasan>.unmodifiable(
+        bentrokPerPetugas[id] ?? const <BentrokPenugasan>[],
+      );
+
+      final StatusKandidatPetugas status;
+      if (daftarBentrok.isNotEmpty) {
+        status = StatusKandidatPetugas.bentrok;
+      } else if (slotHariIni.isEmpty) {
+        status = StatusKandidatPetugas.belumMengisiSlot;
+      } else if (rentangValid && slotKurang.isEmpty) {
+        status = StatusKandidatPetugas.tersedia;
+      } else {
+        status = StatusKandidatPetugas.tersediaSebagian;
+      }
+
+      kandidat.add(
+        KandidatPetugasJadwal(
+          idPetugas: id,
+          kodePegawai: kode,
+          nama: nama,
+          peranOperasional: peranOperasional,
+          status: status,
+          slotHariIni: slotHariIni,
+          slotKurang: slotKurang,
+          totalSlotMingguan: totalSlotPerKode[kode] ?? 0,
+          bentrok: daftarBentrok,
+        ),
+      );
+    }
+
+    kandidat.sort((a, b) {
+      final urutStatus = a.status.index.compareTo(b.status.index);
+      if (urutStatus != 0) return urutStatus;
+      final urutNama = a.nama.toLowerCase().compareTo(b.nama.toLowerCase());
+      if (urutNama != 0) return urutNama;
+      return a.idPetugas.compareTo(b.idPetugas);
+    });
+
+    return HasilKandidatJadwal(
+      kebutuhan: kebutuhan,
+      skemaPeranOperasionalTersedia: skemaPeranOperasionalTersedia,
+      kandidat: List<KandidatPetugasJadwal>.unmodifiable(kandidat),
     );
   }
 
@@ -1588,6 +2133,21 @@ class DatabaseHelper {
         );
       }
 
+      final mulaiUtcDt = mulai.toUtc();
+      final selesaiUtcDt = selesai.toUtc();
+      final kebutuhan = hitungKebutuhanSlotWib(mulaiUtcDt, selesaiUtcDt);
+
+      if (
+        kebutuhan.lintasHari ||
+        kebutuhan.jamMulai.isEmpty ||
+        kebutuhan.jamMulai.any((j) => j < 0 || j > 22)
+      ) {
+        throw const GalatJadwal(
+          'Rentang pengangkutan harus berada pada hari WIB yang sama '
+          'dalam jam slot operasional (00.00–23.00 WIB).',
+        );
+      }
+
       final tanda = List.filled(
         tim.length,
         '?',
@@ -1595,7 +2155,7 @@ class DatabaseHelper {
 
       final petugas = await txn.query(
         'petugas',
-        columns: ['id_petugas'],
+        columns: ['id_petugas', 'nama', 'kode_pegawai', 'peran_operasional'],
         where:
             'aktif = ? '
             'AND id_petugas IN ($tanda)',
@@ -1603,6 +2163,7 @@ class DatabaseHelper {
           1,
           ...tim,
         ],
+        orderBy: 'nama ASC, id_petugas ASC',
       );
 
       if (petugas.length != tim.length) {
@@ -1612,9 +2173,52 @@ class DatabaseHelper {
         );
       }
 
-      final bentrok = await txn.rawQuery(
+      final belumDiatur = <String>[];
+      var jumlahDriver = 0;
+      var jumlahPetugasAngkut = 0;
+      for (final row in petugas) {
+        final peran = PeranOperasionalPetugas.dariDatabase(
+          row['peran_operasional'],
+        );
+        if (peran == null) {
+          belumDiatur.add(row['nama'] as String);
+        } else if (peran == PeranOperasionalPetugas.driver) {
+          jumlahDriver++;
+        } else if (peran == PeranOperasionalPetugas.petugasAngkut) {
+          jumlahPetugasAngkut++;
+        }
+      }
+
+      if (belumDiatur.isNotEmpty) {
+        throw GalatJadwal(
+          'Peran operasional belum diatur untuk: ${belumDiatur.join(', ')}. '
+          'Tetapkan peran Driver atau Petugas Angkut terlebih dahulu.',
+        );
+      }
+
+      if (jumlahDriver != 1) {
+        throw GalatJadwal(
+          jumlahDriver == 0
+              ? 'Tim pengangkutan wajib memiliki tepat 1 Driver.'
+              : 'Tim pengangkutan hanya boleh memiliki 1 Driver '
+                    '(terpilih $jumlahDriver Driver).',
+        );
+      }
+
+      if (jumlahPetugasAngkut < 1) {
+        throw const GalatJadwal(
+          'Tim pengangkutan wajib memiliki minimal 1 Petugas Angkut.',
+        );
+      }
+
+      final jadwalTimAktif = await txn.rawQuery(
         '''
-        SELECT p.nama, l.kode_laporan
+        SELECT
+          j.id_jadwal,
+          j.mulai_at_utc,
+          j.estimasi_selesai_at_utc,
+          p.nama,
+          l.kode_laporan
         FROM jadwal AS j
         JOIN jadwal_petugas AS jp
           ON jp.id_jadwal = j.id_jadwal
@@ -1627,31 +2231,69 @@ class DatabaseHelper {
             'Terjadwal',
             'Dikerjakan'
           )
-          AND j.id_jadwal IS NOT ?
-          AND j.mulai_at_utc < ?
-          AND j.estimasi_selesai_at_utc > ?
           AND jp.id_petugas IN ($tanda)
         ORDER BY
-          j.mulai_at_utc,
-          jp.id_petugas
-        LIMIT 1
+          j.mulai_at_utc ASC,
+          jp.id_petugas ASC
         ''',
-        [
-          idJadwalDiganti,
-          selesaiUtc,
-          mulaiUtc,
-          ...tim,
-        ],
+        [...tim],
       );
 
-      if (bentrok.isNotEmpty) {
-        final tugas = bentrok.single;
+      for (final tugas in jadwalTimAktif) {
+        final idJadwalLain = tugas['id_jadwal'] as int;
+        if (idJadwalDiganti != null && idJadwalLain == idJadwalDiganti) {
+          continue;
+        }
+        final jMulai = DateTime.parse(tugas['mulai_at_utc'] as String).toUtc();
+        final jSelesai = DateTime.parse(
+          tugas['estimasi_selesai_at_utc'] as String,
+        ).toUtc();
+        if (jMulai.isBefore(selesaiUtcDt) && jSelesai.isAfter(mulaiUtcDt)) {
+          throw GalatJadwal(
+            '${tugas['nama']} sudah bertugas pada '
+            '${tugas['kode_laporan']} di rentang ini. '
+            'Ganti jam atau anggota tim.',
+          );
+        }
+      }
 
-        throw GalatJadwal(
-          '${tugas['nama']} sudah bertugas pada '
-          '${tugas['kode_laporan']} di rentang ini. '
-          'Ganti jam atau anggota tim.',
+      for (final row in petugas) {
+        final idPetugas = row['id_petugas'] as int;
+        final nama = row['nama'] as String;
+        final kodeRaw = (row['kode_pegawai'] as String?)?.trim();
+        final kode = (kodeRaw != null && kodeRaw.isNotEmpty)
+            ? kodeRaw
+            : 'PTG-${idPetugas.toString().padLeft(3, '0')}';
+
+        final slotRows = await txn.query(
+          'ketersediaan_petugas',
+          columns: ['jam_mulai'],
+          where: 'kode_pegawai = ? AND hari = ?',
+          whereArgs: [kode, kebutuhan.hari.nama],
         );
+
+        if (slotRows.isEmpty) {
+          throw GalatJadwal(
+            '$nama belum mengisi slot ketersediaan hari ${kebutuhan.hari.nama}. '
+            'Pilih petugas lain atau ubah waktu pengangkutan.',
+          );
+        }
+
+        final jamTersedia = {
+          for (final s in slotRows)
+            int.parse((s['jam_mulai'] as String).substring(0, 2)),
+        };
+        final kurang = [
+          for (final jam in kebutuhan.jamMulai)
+            if (!jamTersedia.contains(jam)) jam,
+        ];
+        if (kurang.isNotEmpty) {
+          final labelKurang = kurang.map(SlotKetersediaan.labelRentang).join(', ');
+          throw GalatJadwal(
+            '$nama tidak tersedia penuh pada hari ${kebutuhan.hari.nama} '
+            '(slot belum tersedia: $labelKurang).',
+          );
+        }
       }
 
       if (idJadwalDiganti != null) {
@@ -2268,6 +2910,8 @@ class DatabaseHelper {
               'Petugas mulai mengerjakan pengangkutan.',
             TahapPengangkutan.tanggapan =>
               'Foto progres pengangkutan.',
+            TahapPengangkutan.selesai =>
+              'Pengangkutan selesai. Kondisi lokasi setelah diangkut terdokumentasi.',
             _ => '',
           };
 
@@ -2329,6 +2973,15 @@ class DatabaseHelper {
           'Gunakan foto baru JPG atau PNG '
           'maksimal 2 MB.',
         );
+      }
+
+      if (selesai && item.metadata != null) {
+        final meta = item.metadata!;
+        if (meta.asal != AsalFoto.kamera || meta.diambilAtUtc == null) {
+          throw const GalatJadwal(
+            'Bukti selesai pengangkutan harus diambil langsung dari kamera.',
+          );
+        }
       }
     }
 
@@ -2597,6 +3250,193 @@ class DatabaseHelper {
     });
   }
 
+  Future<String> _kodePegawaiAktif(
+    DatabaseExecutor db,
+    int idPetugas,
+  ) async {
+    final baris = await db.query(
+      'petugas',
+      columns: ['id_petugas', 'kode_pegawai'],
+      where: 'id_petugas = ? AND aktif = ?',
+      whereArgs: [idPetugas, 1],
+      limit: 1,
+    );
+    if (baris.isEmpty) {
+      throw const GalatJadwal(
+        'Akun petugas tidak tersedia atau tidak aktif.',
+      );
+    }
+    final kode = baris.single['kode_pegawai'] as String?;
+    if (kode != null && kode.trim().isNotEmpty) {
+      return kode;
+    }
+    final kodeBaru = 'PTG-${idPetugas.toString().padLeft(3, '0')}';
+    await db.update(
+      'petugas',
+      {'kode_pegawai': kodeBaru},
+      where: 'id_petugas = ?',
+      whereArgs: [idPetugas],
+    );
+    return kodeBaru;
+  }
+
+  void _validasiJamSlot(int jamMulai) {
+    if (jamMulai < 0 || jamMulai > 22) {
+      throw const GalatJadwal(
+        'Jam mulai slot harus antara 00.00 sampai 22.00.',
+      );
+    }
+  }
+
+  /// Membaca kode pegawai dan daftar slot ketersediaan mingguan milik petugas.
+  Future<({String kodePegawai, List<SlotKetersediaan> slot})>
+  ambilKetersediaanPetugas(int idPetugas) async {
+    final db = await database;
+    final kodePegawai = await _kodePegawaiAktif(db, idPetugas);
+    final rows = await db.query(
+      'ketersediaan_petugas',
+      where: 'kode_pegawai = ?',
+      whereArgs: [kodePegawai],
+      orderBy: 'hari ASC, jam_mulai ASC, id_ketersediaan ASC',
+    );
+    return (
+      kodePegawai: kodePegawai,
+      slot: rows.map(SlotKetersediaan.fromMap).toList(growable: false),
+    );
+  }
+
+  /// Menambahkan satu slot ketersediaan per 1 jam. Menolak slot ganda dan
+  /// menolak perubahan pada akun pegawai lain.
+  Future<SlotKetersediaan> tambahSlotKetersediaan({
+    required int idPetugas,
+    required HariKetersediaan hari,
+    required int jamMulai,
+    String? kodePegawaiTarget,
+  }) async {
+    _validasiJamSlot(jamMulai);
+    final jamMulaiTeks = SlotKetersediaan.formatJamDb(jamMulai);
+    final jamSelesaiTeks = SlotKetersediaan.formatJamDb(jamMulai + 1);
+    final db = await database;
+
+    return db.transaction<SlotKetersediaan>((txn) async {
+      final kodeMilik = await _kodePegawaiAktif(txn, idPetugas);
+      if (kodePegawaiTarget != null && kodePegawaiTarget != kodeMilik) {
+        throw const GalatJadwal(
+          'Anda hanya dapat mengubah ketersediaan milik akun Anda.',
+        );
+      }
+
+      final sudahAda = await txn.query(
+        'ketersediaan_petugas',
+        columns: ['id_ketersediaan'],
+        where:
+            'kode_pegawai = ? AND hari = ? AND jam_mulai = ? AND jam_selesai = ?',
+        whereArgs: [kodeMilik, hari.nama, jamMulaiTeks, jamSelesaiTeks],
+        limit: 1,
+      );
+      if (sudahAda.isNotEmpty) {
+        throw GalatJadwal(
+          'Slot ${hari.nama} ${SlotKetersediaan.labelRentang(jamMulai)} sudah tersimpan.',
+        );
+      }
+
+      final waktu = DateTime.now().toUtc().toIso8601String();
+      final id = await txn.insert('ketersediaan_petugas', {
+        'kode_pegawai': kodeMilik,
+        'hari': hari.nama,
+        'jam_mulai': jamMulaiTeks,
+        'jam_selesai': jamSelesaiTeks,
+        'diperbarui_at_utc': waktu,
+      });
+
+      final tersimpan = await txn.query(
+        'ketersediaan_petugas',
+        where: 'id_ketersediaan = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      return SlotKetersediaan.fromMap(tersimpan.single);
+    });
+  }
+
+  /// Menghapus satu slot ketersediaan milik petugas. Tidak pernah menyentuh
+  /// penugasan/jadwal yang sudah tersimpan.
+  Future<void> hapusSlotKetersediaan({
+    required int idPetugas,
+    required int idKetersediaan,
+  }) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final kodeMilik = await _kodePegawaiAktif(txn, idPetugas);
+      final dihapus = await txn.delete(
+        'ketersediaan_petugas',
+        where: 'id_ketersediaan = ? AND kode_pegawai = ?',
+        whereArgs: [idKetersediaan, kodeMilik],
+      );
+      if (dihapus != 1) {
+        throw const GalatJadwal(
+          'Slot ketersediaan tidak ditemukan atau bukan milik akun Anda.',
+        );
+      }
+    });
+  }
+
+  /// Menyimpan daftar slot 1 jam untuk satu hari milik petugas dalam satu
+  /// transaksi. Menolak slot ganda, menolak akun pegawai lain, dan tidak
+  /// membatalkan penugasan yang sudah tersimpan.
+  Future<List<SlotKetersediaan>> simpanKetersediaanHari({
+    required int idPetugas,
+    required HariKetersediaan hari,
+    required List<int> jamMulaiDaftar,
+    String? kodePegawaiTarget,
+  }) async {
+    final unik = <int>{};
+    for (final jam in jamMulaiDaftar) {
+      _validasiJamSlot(jam);
+      if (!unik.add(jam)) {
+        throw GalatJadwal(
+          'Slot ganda ${hari.nama} ${SlotKetersediaan.labelRentang(jam)} tidak diperbolehkan.',
+        );
+      }
+    }
+    final urut = unik.toList()..sort();
+    final db = await database;
+
+    return db.transaction<List<SlotKetersediaan>>((txn) async {
+      final kodeMilik = await _kodePegawaiAktif(txn, idPetugas);
+      if (kodePegawaiTarget != null && kodePegawaiTarget != kodeMilik) {
+        throw const GalatJadwal(
+          'Anda hanya dapat mengubah ketersediaan milik akun Anda.',
+        );
+      }
+
+      await txn.delete(
+        'ketersediaan_petugas',
+        where: 'kode_pegawai = ? AND hari = ?',
+        whereArgs: [kodeMilik, hari.nama],
+      );
+
+      final waktu = DateTime.now().toUtc().toIso8601String();
+      for (final jam in urut) {
+        await txn.insert('ketersediaan_petugas', {
+          'kode_pegawai': kodeMilik,
+          'hari': hari.nama,
+          'jam_mulai': SlotKetersediaan.formatJamDb(jam),
+          'jam_selesai': SlotKetersediaan.formatJamDb(jam + 1),
+          'diperbarui_at_utc': waktu,
+        });
+      }
+
+      final rows = await txn.query(
+        'ketersediaan_petugas',
+        where: 'kode_pegawai = ?',
+        whereArgs: [kodeMilik],
+        orderBy: 'hari ASC, jam_mulai ASC, id_ketersediaan ASC',
+      );
+      return rows.map(SlotKetersediaan.fromMap).toList(growable: false);
+    });
+  }
+
   Future<List<AktivitasPengangkutan>> ambilAktivitasWarga({
     required int idLaporan,
     required int idWarga,
@@ -2639,10 +3479,13 @@ class DatabaseHelper {
         b.tahap,
         b.catatan,
         b.dicatat_at_utc AS waktu_utc,
-        p.nama AS nama_petugas
+        p.nama AS nama_petugas,
+        l.kode_laporan
       FROM pembaruan_pekerjaan AS b
       JOIN jadwal AS j
         ON j.id_jadwal = b.id_jadwal
+      JOIN laporan AS l
+        ON l.id_laporan = j.id_laporan
       JOIN petugas AS p
         ON p.id_petugas = b.id_petugas
       WHERE j.id_laporan = ?
@@ -2659,8 +3502,11 @@ class DatabaseHelper {
         'Tanggapan',
         t.isi,
         t.dibuat_at_utc,
-        p.nama
+        p.nama,
+        l.kode_laporan
       FROM tanggapan AS t
+      JOIN laporan AS l
+        ON l.id_laporan = t.id_laporan
       JOIN petugas AS p
         ON p.id_petugas = t.id_petugas
       WHERE t.id_laporan = ?
@@ -2692,8 +3538,7 @@ class DatabaseHelper {
           b.id_pembaruan,
           t.id_tanggapan
         ) AS id_aktivitas,
-        f.nama_berkas,
-        f.data_foto
+        f.*
       FROM foto AS f
       LEFT JOIN pembaruan_pekerjaan AS b
         ON b.id_pembaruan = f.id_pembaruan
@@ -2729,12 +3574,13 @@ class DatabaseHelper {
         row['id_aktivitas'] as int,
       );
 
+      final fotoLengkap = FotoLaporan.fromMap(row);
+
       (bukti[kunci] ??= []).add(
         (
-          nama: row['nama_berkas'] as String,
-          bytes: Uint8List.fromList(
-            (row['data_foto'] as List).cast<int>(),
-          ),
+          nama: fotoLengkap.namaBerkas,
+          bytes: fotoLengkap.dataFoto,
+          detail: fotoLengkap,
         ),
       );
     }

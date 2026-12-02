@@ -1,4 +1,5 @@
 import '../db/database_helper.dart';
+import 'layanan_pemeriksaan_lokasi_foto.dart';
 
 enum PeranAkun {
   warga('Warga'),
@@ -70,5 +71,8 @@ class SesiAkun {
 
   static void aktifkan(AkunAktif akun) => _aktif = akun;
 
-  static void keluar() => _aktif = null;
+  static void keluar() {
+    _aktif = null;
+    RiwayatSesiPemeriksaanLokasiFoto.bersihkan();
+  }
 }

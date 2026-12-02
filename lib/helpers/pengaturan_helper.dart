@@ -18,7 +18,10 @@ class PengaturanHelper {
   Future<void> simpanTemaGelap(bool aktif) async {
     final preferensi = await SharedPreferences.getInstance();
 
-    final berhasil = await preferensi.setBool(kunciTemaGelap, aktif);
+    final berhasil = await preferensi.setBool(
+      kunciTemaGelap,
+      aktif,
+    );
 
     if (!berhasil) {
       throw StateError(

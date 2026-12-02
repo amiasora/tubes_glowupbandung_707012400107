@@ -166,68 +166,131 @@ class _HalamanLoginState
   Widget _pengantar(
     BuildContext context,
     bool lebar,
-  ) => DecoratedBox(
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(24),
-      gradient: const LinearGradient(
-        colors: [
-          AppTheme.hijauGelap,
-          AppTheme.hijauSedang,
-        ],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
-    ),
-    child: Padding(
-      padding: EdgeInsets.all(
-        lebar ? 32 : 20,
-      ),
-      child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
-        spacing: 16,
-        children: [
-          const MerekGlow(
-            terang: true,
-          ),
-
-          if (lebar) ...[
-            const SizedBox(height: 22),
-            const Icon(
-              Icons.eco_outlined,
-              size: 96,
-              color: AppTheme.aksenTerang,
-            ),
+  ) {
+    final tema = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(
+          colors: [
+            AppTheme.biruDalam,
+            AppTheme.biruKobalt,
           ],
-
-          Text(
-            'Pelaporan sampah wilayah Bandung',
-            style:
-                (
-                  lebar
-                      ? Theme.of(context)
-                            .textTheme
-                            .headlineLarge
-                      : Theme.of(context)
-                            .textTheme
-                            .headlineSmall
-                )?.copyWith(
-                  color: Colors.white,
-                ),
-          ),
-
-          const Text(
-            'Kirim laporan, pantau penanganan, '
-            'dan lihat bukti pengangkutan.',
-            style: TextStyle(
-              color: Color(0xFFE1F4E7),
-              height: 1.5,
-            ),
-          ),
-        ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
       ),
-    ),
-  );
+      child: Padding(
+        padding: EdgeInsets.all(lebar ? 36 : 22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: lebar ? 18 : 12,
+          children: [
+            Row(
+              spacing: 14,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                LogoGlow(
+                  ukuran: lebar ? 64 : 48,
+                  bingkaiTerang: true,
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        'Glow Up Bandung',
+                        style: (lebar
+                                ? tema.textTheme.headlineSmall
+                                : tema.textTheme.titleLarge)
+                            ?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.4,
+                            ),
+                      ),
+                      const Text(
+                        'Pelaporan Sampah Kota Bandung',
+                        style: TextStyle(
+                          color: Color(0xFFD6E4FF),
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (lebar) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.2),
+                  ),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 7,
+                  children: [
+                    SizedBox(
+                      width: 8,
+                      height: 8,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppTheme.jinggaBara,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'Layanan Terpadu · Warga, Admin & Petugas',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                'Laporkan tumpukan sampah, pantau verifikasi dan pengangkutan.',
+                style: tema.textTheme.headlineMedium?.copyWith(
+                  color: Colors.white,
+                  height: 1.22,
+                ),
+              ),
+              const Text(
+                'Satu portal resmi untuk membantu kebersihan ruang publik di seluruh wilayah Kota Bandung.',
+                style: TextStyle(
+                  color: Color(0xFFDCE8FF),
+                  fontSize: 14.5,
+                  height: 1.55,
+                ),
+              ),
+            ] else
+              const Text(
+                'Kirim laporan sampah, pantau verifikasi, dan lihat bukti pengangkutan di wilayah Kota Bandung.',
+                style: TextStyle(
+                  color: Color(0xFFDCE8FF),
+                  fontSize: 13.5,
+                  height: 1.45,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _formMasuk(
     BuildContext context,

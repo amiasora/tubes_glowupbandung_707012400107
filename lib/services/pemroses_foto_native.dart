@@ -56,7 +56,8 @@ HasilPemrosesanFoto _proses((Uint8List, bool) masukan) {
   );
 
   Uint8List? hasil;
-  if (kompres && jpg && !simpanAsli) {
+  final melebihiBatas = bytes.length > 2000000;
+  if (kompres && ((jpg && (!simpanAsli || melebihiBatas)) || melebihiBatas)) {
     const batasSisi = 1600;
     final sisi = gambar.width > gambar.height ? gambar.width : gambar.height;
     if (sisi > batasSisi || bytes.length > 450000) {
@@ -68,7 +69,12 @@ HasilPemrosesanFoto _proses((Uint8List, bool) masukan) {
               height: gambar.height > gambar.width ? batasSisi : null,
               interpolation: img.Interpolation.average,
             );
-      final kandidat = img.encodeJpg(diperkecil, quality: 84);
+      var kualitas = 84;
+      var kandidat = img.encodeJpg(diperkecil, quality: kualitas);
+      while (kandidat.length > 2000000 && kualitas > 54) {
+        kualitas -= 10;
+        kandidat = img.encodeJpg(diperkecil, quality: kualitas);
+      }
       if (kandidat.length < bytes.length) hasil = kandidat;
     }
   }

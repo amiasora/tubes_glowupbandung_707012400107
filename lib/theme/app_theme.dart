@@ -3,10 +3,19 @@ import 'package:flutter/material.dart';
 class AppTheme {
   AppTheme._();
 
-  static const warnaDasar = Color(0xFF14664E);
-  static const hijauGelap = Color(0xFF123E34);
-  static const hijauSedang = Color(0xFF176551);
-  static const aksenTerang = Color(0xFFCCEDAD);
+  // Palet resmi dari logo Daun Bara Glow Up Bandung.
+  static const biruKobalt = Color(0xFF002DBA);
+  static const biruDalam = Color(0xFF001E80);
+  static const biruMuda = Color(0xFFE6EEFF);
+  static const jinggaBara = Color(0xFFFD691F);
+  static const jinggaTeks = Color(0xFFC2440A);
+  static const jinggaLembut = Color(0xFFFFF1E8);
+
+  // Alias kompatibilitas untuk komponen yang sudah ada.
+  static const warnaDasar = biruKobalt;
+  static const hijauGelap = biruDalam;
+  static const hijauSedang = biruKobalt;
+  static const aksenTerang = biruMuda;
 
   static ThemeData get lightTheme => _buatTema(Brightness.light);
   static ThemeData get darkTheme => _buatTema(Brightness.dark);
@@ -15,81 +24,136 @@ class AppTheme {
     final gelap = brightness == Brightness.dark;
     final skema =
         ColorScheme.fromSeed(
-          seedColor: warnaDasar,
+          seedColor: biruKobalt,
           brightness: brightness,
         ).copyWith(
-          primary: gelap ? const Color(0xFF9FD6BC) : warnaDasar,
-          onPrimary: gelap ? const Color(0xFF12382E) : Colors.white,
+          primary: gelap ? const Color(0xFFA6C2FF) : biruKobalt,
+          onPrimary: gelap ? const Color(0xFF0A1D56) : Colors.white,
           primaryContainer: gelap
-              ? const Color(0xFF20483D)
-              : const Color(0xFFDCEEE3),
+              ? const Color(0xFF1D356F)
+              : biruMuda,
           onPrimaryContainer: gelap
-              ? const Color(0xFFDCF7E7)
-              : const Color(0xFF154535),
-          surface: gelap ? const Color(0xFF182822) : Colors.white,
-          onSurface: gelap ? const Color(0xFFE5F0E9) : const Color(0xFF152D25),
+              ? const Color(0xFFE6EEFF)
+              : const Color(0xFF0A2270),
+          secondary: gelap ? const Color(0xFFFFB48A) : jinggaBara,
+          onSecondary: gelap ? const Color(0xFF4F1B00) : Colors.white,
+          secondaryContainer: gelap
+              ? const Color(0xFF522710)
+              : jinggaLembut,
+          onSecondaryContainer: gelap
+              ? const Color(0xFFFFDCC8)
+              : const Color(0xFF8B2E03),
+          surface: gelap ? const Color(0xFF151F33) : Colors.white,
+          surfaceContainerLowest: gelap
+              ? const Color(0xFF11192A)
+              : const Color(0xFFF9FBFF),
+          surfaceContainerLow: gelap
+              ? const Color(0xFF19243A)
+              : const Color(0xFFF3F6FC),
+          surfaceContainerHigh: gelap
+              ? const Color(0xFF212E47)
+              : const Color(0xFFEAF0FA),
+          onSurface: gelap ? const Color(0xFFEEF3FC) : const Color(0xFF0F1B33),
           onSurfaceVariant: gelap
-              ? const Color(0xFFB0C6B9)
-              : const Color(0xFF53685D),
+              ? const Color(0xFFB5C4DF)
+              : const Color(0xFF4B5B78),
+          outline: gelap ? const Color(0xFF4B5C7A) : const Color(0xFFBCC9DF),
           outlineVariant: gelap
-              ? const Color(0xFF3A5045)
-              : const Color(0xFFDCE6DE),
-          error: gelap ? const Color(0xFFFFB4A9) : const Color(0xFFB13931),
+              ? const Color(0xFF2E3D59)
+              : const Color(0xFFDCE4F2),
+          error: gelap ? const Color(0xFFFFB4A9) : const Color(0xFFB42318),
+          onError: gelap ? const Color(0xFF690005) : Colors.white,
+          errorContainer: gelap
+              ? const Color(0xFF5A1D1B)
+              : const Color(0xFFFDECEB),
+          onErrorContainer: gelap
+              ? const Color(0xFFFFDAD6)
+              : const Color(0xFF8A1B13),
         );
+
     final dasar = ThemeData(
       useMaterial3: true,
       colorScheme: skema,
       fontFamily: 'Roboto',
     );
-    final bentuk = RoundedRectangleBorder(
+
+    final bentukTombol = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
     );
-    final batas = OutlineInputBorder(
+    final batasInput = OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
       borderSide: BorderSide(color: skema.outlineVariant),
     );
-    final teksTombol = const TextStyle(
+    const teksTombol = TextStyle(
       fontWeight: FontWeight.w700,
       fontSize: 14,
+      letterSpacing: 0.1,
     );
+
+    WidgetStateProperty<Color?> overlayFokus(Color warna) =>
+        WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.focused)) {
+            return warna.withValues(alpha: 0.22);
+          }
+          if (states.contains(WidgetState.hovered)) {
+            return warna.withValues(alpha: 0.08);
+          }
+          if (states.contains(WidgetState.pressed)) {
+            return warna.withValues(alpha: 0.14);
+          }
+          return null;
+        });
+
     return dasar.copyWith(
       scaffoldBackgroundColor: gelap
-          ? const Color(0xFF101D18)
-          : const Color(0xFFF4F7F3),
-      focusColor: skema.primary.withValues(alpha: .16),
-      hoverColor: skema.primary.withValues(alpha: .08),
+          ? const Color(0xFF0E1626)
+          : const Color(0xFFF4F7FC),
+      focusColor: skema.primary.withValues(alpha: 0.20),
+      hoverColor: skema.primary.withValues(alpha: 0.07),
       dividerColor: skema.outlineVariant,
+      dividerTheme: DividerThemeData(
+        color: skema.outlineVariant,
+        thickness: 1,
+        space: 1,
+      ),
       textTheme: dasar.textTheme.copyWith(
         headlineLarge: TextStyle(
-          fontSize: 36,
-          height: 1.12,
-          letterSpacing: -.8,
+          fontSize: 34,
+          height: 1.14,
+          letterSpacing: -0.75,
           fontWeight: FontWeight.w800,
           color: skema.onSurface,
         ),
         headlineMedium: TextStyle(
-          fontSize: 30,
-          height: 1.15,
-          letterSpacing: -.65,
+          fontSize: 28,
+          height: 1.18,
+          letterSpacing: -0.55,
           fontWeight: FontWeight.w800,
           color: skema.onSurface,
         ),
         headlineSmall: TextStyle(
-          fontSize: 24,
-          height: 1.2,
-          letterSpacing: -.45,
+          fontSize: 22,
+          height: 1.24,
+          letterSpacing: -0.35,
           fontWeight: FontWeight.w800,
           color: skema.onSurface,
         ),
         titleLarge: TextStyle(
-          fontSize: 20,
+          fontSize: 19,
           height: 1.28,
-          letterSpacing: -.25,
+          letterSpacing: -0.2,
           fontWeight: FontWeight.w700,
           color: skema.onSurface,
         ),
         titleMedium: TextStyle(
-          fontSize: 16,
+          fontSize: 15.5,
+          height: 1.35,
+          letterSpacing: -0.1,
+          fontWeight: FontWeight.w700,
+          color: skema.onSurface,
+        ),
+        titleSmall: TextStyle(
+          fontSize: 14,
           height: 1.35,
           fontWeight: FontWeight.w700,
           color: skema.onSurface,
@@ -104,6 +168,11 @@ class AppTheme {
           height: 1.45,
           color: skema.onSurfaceVariant,
         ),
+        labelLarge: const TextStyle(
+          fontSize: 13.5,
+          height: 1.3,
+          fontWeight: FontWeight.w700,
+        ),
       ),
       cardTheme: CardThemeData(
         color: skema.surface,
@@ -112,72 +181,144 @@ class AppTheme {
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: skema.outlineVariant),
         ),
       ),
       inputDecorationTheme: InputDecorationThemeData(
         filled: true,
-        fillColor: skema.surface,
+        fillColor: gelap ? const Color(0xFF1A253B) : Colors.white,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 15,
+          horizontal: 15,
+          vertical: 14,
         ),
-        border: batas,
-        enabledBorder: batas,
-        focusedBorder: batas.copyWith(
+        labelStyle: TextStyle(
+          color: skema.onSurfaceVariant,
+          fontWeight: FontWeight.w500,
+        ),
+        floatingLabelStyle: TextStyle(
+          color: skema.primary,
+          fontWeight: FontWeight.w700,
+        ),
+        hintStyle: TextStyle(
+          color: skema.onSurfaceVariant.withValues(alpha: 0.78),
+        ),
+        helperStyle: TextStyle(
+          color: skema.onSurfaceVariant,
+          fontSize: 12.5,
+          height: 1.35,
+        ),
+        errorStyle: TextStyle(
+          color: skema.error,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          height: 1.35,
+        ),
+        border: batasInput,
+        enabledBorder: batasInput,
+        focusedBorder: batasInput.copyWith(
           borderSide: BorderSide(color: skema.primary, width: 2),
         ),
-        errorBorder: batas.copyWith(borderSide: BorderSide(color: skema.error)),
-        focusedErrorBorder: batas.copyWith(
+        errorBorder: batasInput.copyWith(
+          borderSide: BorderSide(color: skema.error, width: 1.25),
+        ),
+        focusedErrorBorder: batasInput.copyWith(
           borderSide: BorderSide(color: skema.error, width: 2),
         ),
         errorMaxLines: 3,
         helperMaxLines: 3,
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          shape: bentuk,
-          minimumSize: const Size(48, 48),
-          textStyle: teksTombol,
-        ),
+        style:
+            FilledButton.styleFrom(
+              backgroundColor: skema.primary,
+              foregroundColor: skema.onPrimary,
+              disabledBackgroundColor: skema.onSurface.withValues(alpha: 0.12),
+              disabledForegroundColor: skema.onSurface.withValues(alpha: 0.45),
+              shape: bentukTombol,
+              minimumSize: const Size(48, 46),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              textStyle: teksTombol,
+              elevation: 0,
+            ).copyWith(
+              overlayColor: overlayFokus(skema.onPrimary),
+              side: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.focused)) {
+                  return BorderSide(color: skema.secondary, width: 2);
+                }
+                return BorderSide.none;
+              }),
+            ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          shape: bentuk,
-          minimumSize: const Size(48, 48),
-          textStyle: teksTombol,
-          side: BorderSide(color: skema.outlineVariant),
-        ),
+        style:
+            OutlinedButton.styleFrom(
+              shape: bentukTombol,
+              minimumSize: const Size(48, 46),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              textStyle: teksTombol,
+              foregroundColor: skema.primary,
+            ).copyWith(
+              overlayColor: overlayFokus(skema.primary),
+              side: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.focused)) {
+                  return BorderSide(color: skema.primary, width: 2);
+                }
+                if (states.contains(WidgetState.disabled)) {
+                  return BorderSide(
+                    color: skema.outlineVariant.withValues(alpha: 0.6),
+                  );
+                }
+                return BorderSide(color: skema.outline);
+              }),
+            ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          shape: bentuk,
-          minimumSize: const Size(48, 48),
-          textStyle: teksTombol,
-        ),
+        style:
+            TextButton.styleFrom(
+              shape: bentukTombol,
+              minimumSize: const Size(44, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              textStyle: teksTombol,
+              foregroundColor: skema.primary,
+            ).copyWith(
+              overlayColor: overlayFokus(skema.primary),
+              side: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.focused)) {
+                  return BorderSide(color: skema.primary, width: 2);
+                }
+                return BorderSide.none;
+              }),
+            ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
-          minimumSize: const Size(48, 48),
-          shape: bentuk,
-        ),
+          minimumSize: const Size(44, 44),
+          shape: bentukTombol,
+        ).copyWith(overlayColor: overlayFokus(skema.primary)),
       ),
       chipTheme: dasar.chipTheme.copyWith(
         side: BorderSide(color: skema.outlineVariant),
         shape: const StadiumBorder(),
+        selectedColor: skema.primaryContainer,
+        checkmarkColor: skema.primary,
         labelStyle: TextStyle(
           color: skema.onSurface,
           fontWeight: FontWeight.w600,
+          fontSize: 13,
         ),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+        side: BorderSide(color: skema.outline, width: 1.5),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: skema.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         titleTextStyle: TextStyle(
           color: skema.onSurface,
-          fontSize: 22,
+          fontSize: 20,
           fontWeight: FontWeight.w800,
         ),
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -185,10 +326,19 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: skema.surface,
         indicatorColor: skema.primaryContainer,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            size: 22,
+            color: states.contains(WidgetState.selected)
+                ? skema.primary
+                : skema.onSurfaceVariant,
+          ),
+        ),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (state) => TextStyle(
-            fontSize: 11,
+            fontSize: 11.5,
             height: 1.25,
             fontWeight: state.contains(WidgetState.selected)
                 ? FontWeight.w800
@@ -201,7 +351,14 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: bentuk,
+        backgroundColor: gelap
+            ? const Color(0xFF233252)
+            : const Color(0xFF102042),
+        contentTextStyle: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w500,
+        ),
+        shape: bentukTombol,
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: skema.primary,
@@ -239,7 +396,7 @@ class _TransisiGlow extends PageTransitionsBuilder {
       opacity: masuk,
       child: SlideTransition(
         position: masuk.drive(
-          Tween(begin: const Offset(0, .012), end: Offset.zero),
+          Tween(begin: const Offset(0, 0.012), end: Offset.zero),
         ),
         child: child,
       ),

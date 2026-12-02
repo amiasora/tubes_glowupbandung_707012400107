@@ -8,6 +8,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tubes_glowupbandung_707012400107/db/database_helper.dart';
 import 'package:tubes_glowupbandung_707012400107/models/foto_laporan.dart';
+import 'package:tubes_glowupbandung_707012400107/models/jadwal_pengangkutan.dart';
+import 'package:tubes_glowupbandung_707012400107/models/ketersediaan_petugas.dart';
 import 'package:tubes_glowupbandung_707012400107/models/laporan_sampah.dart';
 import 'package:tubes_glowupbandung_707012400107/models/penanganan_laporan.dart';
 import 'package:tubes_glowupbandung_707012400107/models/verifikasi_laporan.dart';
@@ -231,7 +233,37 @@ void main() {
 
       await putuskan(klarifikasi, HasilVerifikasi.sesuai);
 
-      final mulai = DateTime.now().toUtc().add(const Duration(days: 1));
+      final besokWib = DateTime.now()
+          .toUtc()
+          .add(const Duration(hours: 7))
+          .add(const Duration(days: 1));
+      final mulai = DateTime.utc(
+        besokWib.year,
+        besokWib.month,
+        besokWib.day,
+        9,
+      ).subtract(const Duration(hours: 7));
+      final hariJadwal = HariKetersediaan.dariTanggalWib(besokWib);
+      await database.perbaruiPeranOperasionalPetugas(
+        idAdmin: 1,
+        idPetugas: 1,
+        peranOperasional: PeranOperasionalPetugas.driver,
+      );
+      await database.perbaruiPeranOperasionalPetugas(
+        idAdmin: 1,
+        idPetugas: 2,
+        peranOperasional: PeranOperasionalPetugas.petugasAngkut,
+      );
+      await database.simpanKetersediaanHari(
+        idPetugas: 1,
+        hari: hariJadwal,
+        jamMulaiDaftar: const [9, 10],
+      );
+      await database.simpanKetersediaanHari(
+        idPetugas: 2,
+        hari: hariJadwal,
+        jamMulaiDaftar: const [9, 10],
+      );
 
       final bahan = (await database.ambilBahanPemeriksaan(
         idAdmin: 1,
@@ -244,7 +276,7 @@ void main() {
         versiLaporan: bahan.versi,
         mulai: mulai,
         selesai: mulai.add(const Duration(hours: 2)),
-        idTim: {1},
+        idTim: const {1, 2},
         idKoordinator: 1,
         catatan: '',
       );
@@ -477,7 +509,7 @@ void main() {
       );
 
       final keputusan = dalamKonten(
-        find.text('Kesimpulan dan keputusan Admin'),
+        find.text('Keputusan Admin'),
         namaRute: AppRoutes.daftarLaporanAdmin,
       );
 
@@ -520,40 +552,51 @@ void main() {
 
       await tungguTampil(kontenAktif(namaRute: AppRoutes.buatLaporan));
 
-      final panduan = dalamKonten(
-        find.textContaining('Foto 1 · Ambil dari jarak'),
-        namaRute: AppRoutes.buatLaporan,
-      );
-
-      await tungguTampil(panduan);
-
-      expect(
-        dalamKonten(
-          find.textContaining('Foto 2 · Ambil dari samping'),
-          namaRute: AppRoutes.buatLaporan,
-        ),
-        findsOneWidget,
-      );
-
-      expect(
-        dalamKonten(
-          find.textContaining('Foto 3 · Ambil detail'),
-          namaRute: AppRoutes.buatLaporan,
-        ),
-        findsOneWidget,
-      );
-
       final bukaPeta = dalamKonten(
-        find.text('Mencari Titik Lokasi'),
+        find.text('Pilih titik di peta'),
         namaRute: AppRoutes.buatLaporan,
       );
 
-      await tampilkanTarget(bukaPeta, namaRute: AppRoutes.buatLaporan);
+      await tungguTampil(bukaPeta);
+
+      final panduan = dalamKonten(
+        find.textContaining('Foto 1 · Area dari jarak jauh'),
+        namaRute: AppRoutes.buatLaporan,
+      );
+
+      await tampilkanTarget(panduan, namaRute: AppRoutes.buatLaporan);
+      expect(panduan, findsOneWidget);
+
+      final panduan2 = dalamKonten(
+        find.textContaining('Foto 2 · Sudut lain'),
+        namaRute: AppRoutes.buatLaporan,
+      );
+      await tampilkanTarget(panduan2, namaRute: AppRoutes.buatLaporan);
+      expect(panduan2, findsOneWidget);
+
+      final panduan3 = dalamKonten(
+        find.textContaining('Foto 3 · Detail sampah'),
+        namaRute: AppRoutes.buatLaporan,
+      );
+      await tampilkanTarget(panduan3, namaRute: AppRoutes.buatLaporan);
+      expect(panduan3, findsOneWidget);
+
+      // Gulir kembali ke atas menuju bagian 1 (Lokasi Sampah).
+      final gulirForm = find.descendant(
+        of: kontenAktif(namaRute: AppRoutes.buatLaporan),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        bukaPeta,
+        -300,
+        scrollable: gulirForm.first,
+      );
+      await tester.pump();
 
       final tombolPetaAktif = find.ancestor(
         of: bukaPeta,
         matching: find.byWidgetPredicate(
-          (widget) => widget is OutlinedButton && widget.onPressed != null,
+          (widget) => widget is FilledButton && widget.onPressed != null,
         ),
       );
 

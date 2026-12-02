@@ -12,22 +12,47 @@ class PemeriksaanFoto {
 
   static final _cache = Expando<Future<_SidikFoto>>('sidik foto laporan');
 
+  /// Ambang jarak Hamming (dari 64 bit dHash) untuk foto yang dianggap terlalu
+  /// mirip. Dasar pemilihan ada di test/kemiripan_foto_test.dart.
+  static const ambangMiripBit = 6;
+
+  /// Citra yang dihash selalu citra tanpa stempel. Foto kamera boleh lebih
+  /// besar dari 2 MB sebelum dikompres, sehingga batas masukan dapat diatur.
   static Future<FotoLaporan> siapkan({
     required String namaBerkas,
     required Uint8List bytes,
+    MetadataPengambilan? metadata,
+    int batasMasukanByte = FotoLaporan.maksimumUkuranByte,
   }) async {
-    if (bytes.isEmpty || bytes.length > FotoLaporan.maksimumUkuranByte) {
-      throw const FormatException(
-        'Ukuran foto harus lebih dari 0 dan maksimal 2 MB.',
+    if (bytes.isEmpty || bytes.length > batasMasukanByte) {
+      final batasMb = (batasMasukanByte / 1000000).round();
+      throw FormatException(
+        'Ukuran foto harus lebih dari 0 dan maksimal $batasMb MB.',
       );
     }
     final hasil = await prosesFoto(bytes, kompres: true);
     final foto = FotoLaporan.baru(
       namaBerkas: namaBerkas,
       bytes: hasil.hasil ?? bytes,
+      metadata: metadata,
     );
     _cache[foto] = Future.value((piksel: hasil.piksel, pola: hasil.pola));
     return foto;
+  }
+
+  /// Salinan foto dengan metadata baru. Sidik kemiripan ikut dipindahkan agar
+  /// foto tidak perlu diproses ulang.
+  static FotoLaporan denganMetadata(
+    FotoLaporan foto,
+    MetadataPengambilan metadata,
+  ) {
+    final baru = FotoLaporan.baru(
+      namaBerkas: foto.namaBerkas,
+      bytes: foto.dataFoto,
+      metadata: metadata,
+    );
+    _cache[baru] = _cache[foto];
+    return baru;
   }
 
   static Future<List<PasanganFoto>> bandingkan(List<FotoLaporan> foto) async {
@@ -68,6 +93,13 @@ class PemeriksaanFoto {
     }
     return jarak;
   }
+
+  static bool terlaluMirip(PasanganFoto pasangan) =>
+      pasangan.identik || pasangan.jarakPola <= ambangMiripBit;
+
+  static String pesanKemiripan(int pertama, int kedua) =>
+      'Foto $pertama dan Foto $kedua terlalu mirip. Ganti salah satunya '
+      'dengan foto dari sudut atau jarak berbeda.';
 
   static String? pesanFotoIdentik(List<PasanganFoto> hasil) {
     for (final pasangan in hasil) {

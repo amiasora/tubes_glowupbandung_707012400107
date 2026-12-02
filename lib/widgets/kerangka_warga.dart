@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../services/sesi_akun.dart';
 import '../theme/app_theme.dart';
+import 'logo_glow.dart';
+
+export 'logo_glow.dart' show LogoGlow, MerekGlow;
 
 enum MenuWarga {
   dashboard('Dashboard', '/'),
@@ -74,6 +77,7 @@ class _KerangkaPeranState extends State<KerangkaPeran> {
   static const _menuPetugas = {
     '/': 'Dashboard',
     '/petugas/jadwal': 'Jadwal Pengangkutan',
+    '/petugas/ketersediaan': 'Ketersediaan Saya',
     '/petugas/notifikasi': 'Notifikasi',
   };
 
@@ -127,12 +131,16 @@ class _KerangkaPeranState extends State<KerangkaPeran> {
     ).pushNamedAndRemoveUntil<Object?>('/', (_) => false);
   }
 
-  IconData _ikon(String rute) => switch (rute) {
-    '/' => Icons.space_dashboard_outlined,
-    '/buat-laporan' => Icons.add_circle_outline,
-    '/notifikasi' || '/petugas/notifikasi' => Icons.notifications_outlined,
-    '/admin/jadwal' || '/petugas/jadwal' => Icons.calendar_month_outlined,
-    _ => Icons.receipt_long_outlined,
+  IconData _ikon(String rute, {bool aktif = false}) => switch (rute) {
+    '/' => aktif ? Icons.space_dashboard : Icons.space_dashboard_outlined,
+    '/buat-laporan' => aktif ? Icons.add_circle : Icons.add_circle_outline,
+    '/notifikasi' || '/petugas/notifikasi' =>
+      aktif ? Icons.notifications : Icons.notifications_outlined,
+    '/admin/jadwal' || '/petugas/jadwal' =>
+      aktif ? Icons.calendar_month : Icons.calendar_month_outlined,
+    '/petugas/ketersediaan' =>
+      aktif ? Icons.event_available : Icons.event_available_outlined,
+    _ => aktif ? Icons.receipt_long : Icons.receipt_long_outlined,
   };
 
   String _pendek(String rute) => switch (rute) {
@@ -141,6 +149,7 @@ class _KerangkaPeranState extends State<KerangkaPeran> {
     '/riwayat-laporan' => 'Riwayat',
     '/admin/laporan' => 'Laporan',
     '/admin/jadwal' || '/petugas/jadwal' => 'Jadwal',
+    '/petugas/ketersediaan' => 'Tersedia',
     _ => 'Notifikasi',
   };
 
@@ -175,65 +184,80 @@ class _KerangkaPeranState extends State<KerangkaPeran> {
     final bisaKembali = Navigator.canPop(context);
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: warna.surface,
-        foregroundColor: warna.onSurface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        toolbarHeight: ponsel ? 60 : 68,
-        automaticallyImplyLeading: false,
-        leading: bisaKembali
-            ? IconButton(
-                tooltip: 'Kembali',
-                onPressed: widget.navigasiAktif
-                    ? () => Navigator.maybePop(context)
-                    : null,
-                icon: const Icon(Icons.arrow_back),
-              )
-            : null,
-        titleSpacing: bisaKembali ? 0 : 16,
-        title: const MerekGlow(),
-        actions: [
-          if (!ponsel)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: LabelGlow(widget.peran.label, icon: Icons.person_outline),
+      appBar: desktop
+          ? null
+          : AppBar(
+              backgroundColor: warna.surface,
+              foregroundColor: warna.onSurface,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              toolbarHeight: ponsel ? 60 : 66,
+              automaticallyImplyLeading: false,
+              leading: bisaKembali
+                  ? IconButton(
+                      tooltip: 'Kembali',
+                      onPressed: widget.navigasiAktif
+                          ? () => Navigator.maybePop(context)
+                          : null,
+                      icon: const Icon(Icons.arrow_back),
+                    )
+                  : null,
+              titleSpacing: bisaKembali ? 0 : 16,
+              title: MerekGlow(
+                ukuranLogo: ponsel ? 32 : 36,
+                subjudul: ponsel ? null : 'Kota Bandung',
+              ),
+              actions: [
+                if (!ponsel)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: LabelGlow(
+                      widget.peran.label,
+                      icon: Icons.person_outline,
+                    ),
+                  ),
+                IconButton(
+                  key: const ValueKey('buka-pengaturan'),
+                  tooltip: 'Pengaturan',
+                  onPressed: widget.navigasiAktif
+                      ? () => _buka('/pengaturan')
+                      : null,
+                  icon: const Icon(Icons.settings_outlined),
+                ),
+                if (ponsel)
+                  IconButton(
+                    tooltip: 'Keluar',
+                    onPressed: widget.navigasiAktif ? _keluar : null,
+                    icon: const Icon(Icons.logout, size: 21),
+                  )
+                else
+                  TextButton.icon(
+                    onPressed: widget.navigasiAktif ? _keluar : null,
+                    icon: const Icon(Icons.logout, size: 19),
+                    label: const Text('Keluar'),
+                  ),
+                const SizedBox(width: 8),
+              ],
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(1),
+                child: Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: warna.outlineVariant,
+                ),
+              ),
             ),
-          IconButton(
-            key: const ValueKey('buka-pengaturan'),
-            tooltip: 'Pengaturan',
-            onPressed: widget.navigasiAktif ? () => _buka('/pengaturan') : null,
-            icon: const Icon(Icons.settings_outlined),
-          ),
-          if (ponsel)
-            IconButton(
-              tooltip: 'Keluar',
-              onPressed: widget.navigasiAktif ? _keluar : null,
-              icon: const Icon(Icons.logout, size: 21),
-            )
-          else
-            TextButton.icon(
-              onPressed: widget.navigasiAktif ? _keluar : null,
-              icon: const Icon(Icons.logout, size: 19),
-              label: const Text('Keluar'),
-            ),
-          const SizedBox(width: 8),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: warna.outlineVariant),
-        ),
-      ),
       bottomNavigationBar: ponsel && !papanKetik && rute.length >= 2
           ? DecoratedBox(
               decoration: BoxDecoration(
+                color: warna.surface,
                 border: Border(top: BorderSide(color: warna.outlineVariant)),
               ),
               child: NavigationBar(
-                height: 68,
+                height: 66,
                 animationDuration: MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
-                    : const Duration(milliseconds: 200),
+                    : const Duration(milliseconds: 180),
                 selectedIndex: math.max(0, rute.indexOf(aktif)),
                 onDestinationSelected: widget.navigasiAktif
                     ? (index) => _buka(rute[index])
@@ -244,6 +268,7 @@ class _KerangkaPeranState extends State<KerangkaPeran> {
                       enabled: widget.navigasiAktif,
                       tooltip: menu[kunci],
                       icon: Icon(_ikon(kunci)),
+                      selectedIcon: Icon(_ikon(kunci, aktif: true)),
                       label: _pendek(kunci),
                     ),
                 ],
@@ -251,87 +276,41 @@ class _KerangkaPeranState extends State<KerangkaPeran> {
             )
           : null,
       body: SafeArea(
-        top: false,
+        top: desktop,
         bottom: !ponsel || papanKetik,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (!ponsel)
-              SizedBox(
-                width: desktop ? 236 : 76,
-                child: Material(
-                  color: warna.surface,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(
-                        right: BorderSide(color: warna.outlineVariant),
-                      ),
-                    ),
-                    child: ListView(
-                      padding: EdgeInsets.fromLTRB(
-                        desktop ? 14 : 8,
-                        22,
-                        desktop ? 14 : 8,
-                        12,
-                      ),
-                      children: [
-                        if (desktop)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 0, 0, 12),
-                            child: Text(
-                              widget.peran.label.toUpperCase(),
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: warna.onSurfaceVariant,
-                                    letterSpacing: 1.6,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                            ),
-                          ),
-                        for (final kunci in rute)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 5),
-                            child: Semantics(
-                              selected: kunci == aktif,
-                              child: Tooltip(
-                                message: menu[kunci]!,
-                                child: TextButton(
-                                  onPressed: widget.navigasiAktif
-                                      ? () => _buka(kunci)
-                                      : null,
-                                  style: TextButton.styleFrom(
-                                    alignment: desktop
-                                        ? Alignment.centerLeft
-                                        : Alignment.center,
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: desktop ? 12 : 4,
-                                    ),
-                                    backgroundColor: kunci == aktif
-                                        ? warna.primaryContainer
-                                        : null,
-                                    foregroundColor: kunci == aktif
-                                        ? warna.onPrimaryContainer
-                                        : warna.onSurfaceVariant,
-                                  ),
-                                  child: desktop
-                                      ? Row(
-                                          children: [
-                                            Icon(_ikon(kunci), size: 21),
-                                            const SizedBox(width: 10),
-                                            Expanded(child: Text(menu[kunci]!)),
-                                          ],
-                                        )
-                                      : Icon(_ikon(kunci), size: 22),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+              _SidebarNavigasi(
+                desktop: desktop,
+                peran: widget.peran,
+                rute: rute,
+                menu: menu,
+                aktif: aktif,
+                navigasiAktif: widget.navigasiAktif,
+                ikon: _ikon,
+                onPilih: _buka,
               ),
-            Expanded(child: widget.child),
+            Expanded(
+              child: desktop
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _HeaderDesktop(
+                          peran: widget.peran,
+                          judulMenu: menu[aktif] ?? widget.peran.label,
+                          bisaKembali: bisaKembali,
+                          navigasiAktif: widget.navigasiAktif,
+                          onKembali: () => Navigator.maybePop(context),
+                          onPengaturan: () => _buka('/pengaturan'),
+                          onKeluar: _keluar,
+                        ),
+                        Expanded(child: widget.child),
+                      ],
+                    )
+                  : widget.child,
+            ),
           ],
         ),
       ),
@@ -339,45 +318,275 @@ class _KerangkaPeranState extends State<KerangkaPeran> {
   }
 }
 
-class MerekGlow extends StatelessWidget {
-  const MerekGlow({super.key, this.terang = false});
+class _SidebarNavigasi extends StatelessWidget {
+  const _SidebarNavigasi({
+    required this.desktop,
+    required this.peran,
+    required this.rute,
+    required this.menu,
+    required this.aktif,
+    required this.navigasiAktif,
+    required this.ikon,
+    required this.onPilih,
+  });
 
-  final bool terang;
+  final bool desktop;
+  final PeranAkun peran;
+  final List<String> rute;
+  final Map<String, String> menu;
+  final String aktif;
+  final bool navigasiAktif;
+  final IconData Function(String rute, {bool aktif}) ikon;
+  final ValueChanged<String> onPilih;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final warna = tema.colorScheme;
+
+    return SizedBox(
+      width: desktop ? 256 : 76,
+      child: Material(
+        color: warna.surface,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(right: BorderSide(color: warna.outlineVariant)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (desktop) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 18, 16, 16),
+                  child: MerekGlow(
+                    ukuranLogo: 38,
+                    subjudul: 'Pelaporan Sampah Bandung',
+                  ),
+                ),
+                Divider(height: 1, color: warna.outlineVariant),
+              ],
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    desktop ? 14 : 10,
+                    desktop ? 18 : 16,
+                    desktop ? 14 : 10,
+                    16,
+                  ),
+                  children: [
+                    if (desktop)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 8, 10),
+                        child: Text(
+                          'PORTAL ${peran.label.toUpperCase()}',
+                          style: tema.textTheme.labelSmall?.copyWith(
+                            color: warna.onSurfaceVariant,
+                            letterSpacing: 1.2,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    for (final kunci in rute)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: _ItemSidebar(
+                          desktop: desktop,
+                          label: menu[kunci]!,
+                          ikon: ikon(kunci, aktif: kunci == aktif),
+                          dipilih: kunci == aktif,
+                          aktif: navigasiAktif,
+                          onTap: () => onPilih(kunci),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (desktop)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: warna.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: warna.outlineVariant),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: AppTheme.jinggaBara,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              'Layanan Kebersihan Kota Bandung',
+                              style: tema.textTheme.labelSmall?.copyWith(
+                                color: warna.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ItemSidebar extends StatelessWidget {
+  const _ItemSidebar({
+    required this.desktop,
+    required this.label,
+    required this.ikon,
+    required this.dipilih,
+    required this.aktif,
+    required this.onTap,
+  });
+
+  final bool desktop;
+  final String label;
+  final IconData ikon;
+  final bool dipilih;
+  final bool aktif;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final warna = Theme.of(context).colorScheme;
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: terang ? AppTheme.aksenTerang : warna.primaryContainer,
-            borderRadius: BorderRadius.circular(12),
+    return Semantics(
+      selected: dipilih,
+      child: Tooltip(
+        message: label,
+        child: TextButton(
+          onPressed: aktif ? onTap : null,
+          style: TextButton.styleFrom(
+            alignment: desktop ? Alignment.centerLeft : Alignment.center,
+            minimumSize: const Size(48, 46),
+            padding: EdgeInsets.symmetric(horizontal: desktop ? 12 : 4),
+            backgroundColor: dipilih ? warna.primaryContainer : null,
+            foregroundColor: dipilih
+                ? warna.primary
+                : warna.onSurfaceVariant,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
-          child: Icon(
-            Icons.eco_outlined,
-            size: 22,
-            color: terang ? AppTheme.hijauGelap : warna.onPrimaryContainer,
-          ),
+          child: desktop
+              ? Row(
+                  children: [
+                    Icon(ikon, size: 20),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: dipilih
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Icon(ikon, size: 22),
         ),
-        const SizedBox(width: 9),
-        Flexible(
-          child: Text(
-            'Glow Up Bandung',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: terang ? Colors.white : warna.onSurface,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -.3,
+      ),
+    );
+  }
+}
+
+class _HeaderDesktop extends StatelessWidget {
+  const _HeaderDesktop({
+    required this.peran,
+    required this.judulMenu,
+    required this.bisaKembali,
+    required this.navigasiAktif,
+    required this.onKembali,
+    required this.onPengaturan,
+    required this.onKeluar,
+  });
+
+  final PeranAkun peran;
+  final String judulMenu;
+  final bool bisaKembali;
+  final bool navigasiAktif;
+  final VoidCallback onKembali;
+  final VoidCallback onPengaturan;
+  final VoidCallback onKeluar;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final warna = tema.colorScheme;
+
+    return Material(
+      color: warna.surface,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: warna.outlineVariant)),
+        ),
+        child: SizedBox(
+          height: 62,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                if (bisaKembali) ...[
+                  IconButton(
+                    tooltip: 'Kembali',
+                    onPressed: navigasiAktif ? onKembali : null,
+                    icon: const Icon(Icons.arrow_back),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(
+                  child: Text(
+                    judulMenu,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tema.textTheme.titleMedium?.copyWith(
+                      color: warna.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                LabelGlow(peran.label, icon: Icons.person_outline),
+                const SizedBox(width: 8),
+                IconButton(
+                  key: const ValueKey('buka-pengaturan'),
+                  tooltip: 'Pengaturan',
+                  onPressed: navigasiAktif ? onPengaturan : null,
+                  icon: const Icon(Icons.settings_outlined),
+                ),
+                const SizedBox(width: 4),
+                TextButton.icon(
+                  onPressed: navigasiAktif ? onKeluar : null,
+                  icon: const Icon(Icons.logout, size: 18),
+                  label: const Text('Keluar'),
+                ),
+              ],
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -394,30 +603,44 @@ class LabelGlow extends StatelessWidget {
     final skema = tema.colorScheme;
     final gelap = tema.brightness == Brightness.dark;
 
-    final (latar, teks, simbol) = switch (label.toLowerCase()) {
-      'diterima' || 'valid' || 'selesai' => (
-        skema.primaryContainer,
-        skema.onPrimaryContainer,
+    final (latar, teks, batas, simbol) = switch (label.toLowerCase()) {
+      'diterima' || 'valid' || 'selesai' || 'tersedia' || 'tersimpan' => (
+        gelap ? const Color(0xFF173D2E) : const Color(0xFFE6F6EE),
+        gelap ? const Color(0xFF9EE8C3) : const Color(0xFF125A3B),
+        gelap ? const Color(0xFF28634B) : const Color(0xFFBBE7D2),
         Icons.check_circle_outline,
       ),
+      'baru' || 'menunggu verifikasi' => (
+        skema.primaryContainer,
+        skema.onPrimaryContainer,
+        skema.primary.withValues(alpha: 0.22),
+        Icons.hourglass_top,
+      ),
       'diproses' || 'dikerjakan' || 'terjadwal' => (
-        gelap ? const Color(0xFF233F56) : const Color(0xFFE5F0FC),
-        gelap ? const Color(0xFFC4E2FF) : const Color(0xFF255580),
+        gelap ? const Color(0xFF1C3559) : const Color(0xFFE8F1FE),
+        gelap ? const Color(0xFFB8D8FF) : const Color(0xFF144687),
+        gelap ? const Color(0xFF2D5182) : const Color(0xFFC2DAFC),
         Icons.schedule,
       ),
-      'menunggu klarifikasi' || 'klarifikasi masuk' || 'belum dibaca' => (
-        gelap ? const Color(0xFF483A26) : const Color(0xFFFFF0CF),
-        gelap ? const Color(0xFFFFDEA1) : const Color(0xFF75501C),
+      'menunggu klarifikasi' ||
+      'klarifikasi masuk' ||
+      'belum dibaca' ||
+      'belum dapat dipastikan' => (
+        gelap ? const Color(0xFF4D2912) : AppTheme.jinggaLembut,
+        gelap ? const Color(0xFFFFCBA8) : AppTheme.jinggaTeks,
+        gelap ? const Color(0xFF7D431E) : const Color(0xFFFFCEB0),
         Icons.info_outline,
       ),
-      'ditolak' || 'dibatalkan' || 'tidak valid' => (
+      'ditolak' || 'dibatalkan' || 'tidak valid' || 'bentrok' => (
         skema.errorContainer,
         skema.onErrorContainer,
+        skema.error.withValues(alpha: 0.28),
         Icons.cancel_outlined,
       ),
       _ => (
         skema.surfaceContainerHigh,
         skema.onSurfaceVariant,
+        skema.outlineVariant,
         Icons.circle_outlined,
       ),
     };
@@ -426,13 +649,14 @@ class LabelGlow extends StatelessWidget {
       decoration: BoxDecoration(
         color: latar,
         borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: batas),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon ?? simbol, size: 14, color: teks),
+            Icon(icon ?? simbol, size: 13.5, color: teks),
             const SizedBox(width: 5),
             Flexible(
               child: Text(
@@ -453,39 +677,72 @@ class LabelGlow extends StatelessWidget {
 }
 
 class JudulHalamanWarga extends StatelessWidget {
-  const JudulHalamanWarga({super.key, required this.judul, this.deskripsi});
+  const JudulHalamanWarga({
+    super.key,
+    required this.judul,
+    this.deskripsi,
+    this.aksi,
+  });
 
   final String judul;
   final String? deskripsi;
+  final Widget? aksi;
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final ponsel = MediaQuery.sizeOf(context).width < 760;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 6,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              judul,
-              style: ponsel
-                  ? tema.textTheme.headlineSmall
-                  : tema.textTheme.headlineMedium,
+    final teks = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            judul,
+            style: ponsel
+                ? tema.textTheme.headlineSmall
+                : tema.textTheme.headlineMedium,
+          ),
+        ),
+        if (deskripsi != null)
+          Text(
+            deskripsi!,
+            style: tema.textTheme.bodyMedium?.copyWith(
+              color: tema.colorScheme.onSurfaceVariant,
             ),
           ),
-          if (deskripsi != null)
-            Text(
-              deskripsi!,
-              style: tema.textTheme.bodyMedium?.copyWith(
-                color: tema.colorScheme.onSurfaceVariant,
-              ),
-            ),
-        ],
+      ],
+    );
+
+    if (aksi == null) {
+      return Padding(padding: const EdgeInsets.only(bottom: 18), child: teks);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: LayoutBuilder(
+        builder: (context, batas) {
+          if (batas.maxWidth >= 600) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 16,
+              children: [
+                Expanded(child: teks),
+                aksi!,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              teks,
+              Align(alignment: Alignment.centerLeft, child: aksi!),
+            ],
+          );
+        },
       ),
     );
   }
@@ -495,7 +752,7 @@ class KontenWarga extends StatelessWidget {
   const KontenWarga({
     super.key,
     required this.children,
-    this.maxLebar = 1248,
+    this.maxLebar = 1180,
     this.controller,
   });
 
@@ -592,18 +849,101 @@ class KeadaanGlow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
+    final skema = tema.colorScheme;
 
     return PanelGlow(
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
-          Icon(icon, size: 28, color: tema.colorScheme.primary),
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: skema.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, size: 22, color: skema.primary),
+          ),
           Text(judul, style: tema.textTheme.titleMedium),
           Text(pesan, style: tema.textTheme.bodySmall),
-          ?aksi,
+          if (aksi != null) Padding(padding: const EdgeInsets.only(top: 4), child: aksi!),
         ],
       ),
+    );
+  }
+}
+
+/// Kartu angka ringkasan bersama untuk Beranda Warga, Admin, dan Petugas.
+class KartuRingkasanGlow extends StatelessWidget {
+  const KartuRingkasanGlow({
+    super.key,
+    required this.label,
+    required this.angka,
+    required this.icon,
+    this.onTap,
+    this.aksenJingga = false,
+  });
+
+  final String label;
+  final int angka;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final bool aksenJingga;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final skema = tema.colorScheme;
+    final gelap = tema.brightness == Brightness.dark;
+    final sorot = aksenJingga && angka > 0;
+    final latarIkon = sorot
+        ? (gelap ? const Color(0xFF4D2912) : AppTheme.jinggaLembut)
+        : skema.primaryContainer;
+    final warnaIkon = sorot
+        ? (gelap ? const Color(0xFFFFB48A) : AppTheme.jinggaTeks)
+        : skema.primary;
+
+    final isi = Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: latarIkon,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: warnaIkon),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(
+                '$angka',
+                style: tema.textTheme.headlineSmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tema.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return Card(
+      child: onTap == null ? isi : InkWell(onTap: onTap, child: isi),
     );
   }
 }

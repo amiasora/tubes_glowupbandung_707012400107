@@ -1,11 +1,11 @@
 {
-    "name": "tubes_glowupbandung_707012400107",
-    "short_name": "tubes_glowupbandung_707012400107",
+    "name": "Glow Up Bandung",
+    "short_name": "Glow Up Bandung",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#002DBA",
+    "theme_color": "#002DBA",
+    "description": "Sistem Pelaporan Sampah Kota Bandung untuk Warga, Admin, dan Petugas.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

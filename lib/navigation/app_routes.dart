@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../pages/beranda.dart';
 import '../pages/buat_laporan.dart';
 import '../pages/dashboard_operasional.dart';
+import '../pages/ketersediaan_petugas.dart';
 import '../pages/login.dart';
 import '../pages/notifikasi_warga.dart';
 import '../pages/riwayat_laporan.dart';
@@ -27,6 +28,7 @@ class AppRoutes {
   static const String pratinjauLaporan = '/pratinjau-laporan';
   static const String notifikasi = '/notifikasi';
   static const String daftarLaporanAdmin = '/admin/laporan';
+  static const String ketersediaanPetugas = '/petugas/ketersediaan';
 
   static Map<String, WidgetBuilder> daftarRoute() => {
     kerangka: (_) => const KerangkaNavigasi(),
@@ -55,6 +57,10 @@ class AppRoutes {
     '/petugas/jadwal': _untukPeran(
       PeranAkun.petugas,
       (akun) => DashboardPetugas(akun: akun, rute: '/petugas/jadwal'),
+    ),
+    ketersediaanPetugas: _untukPeran(
+      PeranAkun.petugas,
+      (akun) => HalamanKetersediaanPetugas(akun: akun),
     ),
     '/petugas/notifikasi': _untukPeran(
       PeranAkun.petugas,

@@ -5,12 +5,17 @@ import 'package:image/image.dart' as img;
 import 'package:latlong2/latlong.dart';
 
 import '../db/database_helper.dart';
+import '../models/foto_laporan.dart';
 import '../models/klarifikasi_laporan.dart';
 import '../models/laporan_sampah.dart';
+import '../models/pemeriksaan_lokasi_foto.dart';
 import '../models/verifikasi_laporan.dart';
+import '../services/analisis_lokasi_foto.dart';
+import '../services/layanan_pemeriksaan_lokasi_foto.dart';
 import '../services/sesi_akun.dart';
 import '../services/pemeriksaan_foto.dart';
 import '../widgets/kerangka_warga.dart';
+import '../widgets/stempel_foto.dart';
 import 'jadwal_operasional.dart';
 import 'klarifikasi_warga.dart';
 import 'pilih_lokasi_laporan.dart';
@@ -21,11 +26,13 @@ class PemeriksaanAdmin extends StatefulWidget {
     required this.akun,
     required this.idLaporan,
     required this.onBerubah,
+    this.pemeriksaLokasiFoto,
   });
 
   final AkunAktif akun;
   final int idLaporan;
   final VoidCallback onBerubah;
+  final PemeriksaLokasiFoto? pemeriksaLokasiFoto;
 
   @override
   State<PemeriksaanAdmin> createState() => _PemeriksaanAdminState();
@@ -34,7 +41,6 @@ class PemeriksaanAdmin extends StatefulWidget {
 class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
   final _db = DatabaseHelper.instance;
   final _form = GlobalKey<FormState>();
-  final _kesimpulan = TextEditingController();
   final _kebutuhan = TextEditingController();
   Future<List<PasanganFoto>>? _pasangan;
   late Future<BahanPemeriksaan?> _bahan;
@@ -44,10 +50,31 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
   bool _perluMuatUlang = false;
   String? _galat;
 
+  HasilPemeriksaanLokasiFoto? _hasilLokasiFoto;
+  bool _memeriksaLokasiFoto = false;
+  int _urutanPeriksaLokasi = 0;
+
+  PemeriksaLokasiFoto get _pemeriksaLokasi =>
+      widget.pemeriksaLokasiFoto ?? LayananPemeriksaanLokasiFotoVision.instance;
+
   @override
   void initState() {
     super.initState();
+    _hasilLokasiFoto = RiwayatSesiPemeriksaanLokasiFoto.ambil(widget.idLaporan);
     _bahan = _ambil();
+  }
+
+  @override
+  void didUpdateWidget(covariant PemeriksaanAdmin oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.idLaporan != widget.idLaporan) {
+      _urutanPeriksaLokasi++;
+      _memeriksaLokasiFoto = false;
+      _hasilLokasiFoto = RiwayatSesiPemeriksaanLokasiFoto.ambil(
+        widget.idLaporan,
+      );
+      _bahan = _ambil();
+    }
   }
 
   Future<BahanPemeriksaan?> _ambil() async {
@@ -69,7 +96,6 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
 
   @override
   void dispose() {
-    _kesimpulan.dispose();
     _kebutuhan.dispose();
     super.dispose();
   }
@@ -102,7 +128,6 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
         idLaporan: widget.idLaporan,
         versi: bahan.versi,
         hasil: hasil,
-        kesimpulan: _kesimpulan.text,
         kebutuhanKlarifikasi: _kebutuhan.text,
         idUsulanLokasi: hasil == HasilVerifikasi.sesuai && _idLokasiPilihan != 0
             ? _idLokasiPilihan
@@ -198,6 +223,298 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
     }
   }
 
+  ({FotoLaporan foto, DateTime diunggah})? _fotoJarakJauh(
+    BahanPemeriksaan bahan,
+  ) {
+    for (final bukti in bahan.foto) {
+      if (bukti.foto.metadata?.slot == 1) {
+        return bukti;
+      }
+    }
+    return null;
+  }
+
+  SidikPemeriksaanLokasiFoto _sidikLokasiFoto(
+    BahanPemeriksaan bahan,
+    FotoLaporan fotoSlot1,
+  ) => SidikPemeriksaanLokasiFoto(
+    idLaporan: bahan.laporan.idLaporan ?? widget.idLaporan,
+    hashFotoJarakJauh: fotoSlot1.hash,
+    latitudePin: bahan.laporan.latitude,
+    longitudePin: bahan.laporan.longitude,
+    kecamatanPin: bahan.laporan.kecamatan,
+    alamatPetaPin: bahan.laporan.alamatPeta,
+  );
+
+  Future<void> _periksaLokasiFoto(
+    BahanPemeriksaan bahan,
+    FotoLaporan fotoSlot1,
+  ) async {
+    if (_memeriksaLokasiFoto || !identical(SesiAkun.aktif, widget.akun)) return;
+    final urutan = ++_urutanPeriksaLokasi;
+    final sidik = _sidikLokasiFoto(bahan, fotoSlot1);
+    setState(() {
+      _memeriksaLokasiFoto = true;
+    });
+    try {
+      // Gunakan citra asli slot 1 tanpa stempel.
+      final hasil = await _pemeriksaLokasi.periksa(
+        bytesFotoTanpaStempel: Uint8List.fromList(fotoSlot1.dataFoto),
+        mimeType: fotoSlot1.mimeType,
+        sidik: sidik,
+      );
+      if (!mounted || urutan != _urutanPeriksaLokasi) return;
+      RiwayatSesiPemeriksaanLokasiFoto.simpan(hasil);
+      setState(() {
+        _hasilLokasiFoto = hasil;
+        _memeriksaLokasiFoto = false;
+      });
+    } catch (_) {
+      if (!mounted || urutan != _urutanPeriksaLokasi) return;
+      final gagal = HasilPemeriksaanLokasiFoto(
+        status: StatusKecocokanLokasiFoto.gagalMemeriksa,
+        ringkasan: 'Pemeriksaan lokasi foto gagal dijalankan.',
+        alasan:
+            'Terjadi kesalahan saat memanggil layanan pemeriksaan foto. '
+            'Coba lagi atau periksa foto secara manual.',
+        sidik: sidik,
+        diperiksaAtUtc: DateTime.now().toUtc(),
+      );
+      RiwayatSesiPemeriksaanLokasiFoto.simpan(gagal);
+      setState(() {
+        _hasilLokasiFoto = gagal;
+        _memeriksaLokasiFoto = false;
+      });
+    }
+  }
+
+  Widget _panelPemeriksaanLokasiFoto(BahanPemeriksaan bahan) {
+    final tema = Theme.of(context);
+    final skema = tema.colorScheme;
+    final laporan = bahan.laporan;
+    final buktiSlot1 = _fotoJarakJauh(bahan);
+    final fotoSlot1 = buktiSlot1?.foto;
+    final metaSlot1 = fotoSlot1?.metadata;
+
+    final sidikSaatIni = fotoSlot1 == null
+        ? null
+        : _sidikLokasiFoto(bahan, fotoSlot1);
+    final hasilTersimpan =
+        _hasilLokasiFoto ??
+        RiwayatSesiPemeriksaanLokasiFoto.ambil(
+          laporan.idLaporan ?? widget.idLaporan,
+        );
+    final alasanUlang = (hasilTersimpan != null && sidikSaatIni != null)
+        ? hasilTersimpan.sidik.alasanPerluPeriksaUlang(sidikSaatIni)
+        : null;
+    final perluPeriksaUlang = alasanUlang != null;
+
+    final jarakGpsKePin =
+        (metaSlot1 != null &&
+            metaSlot1.asal == AsalFoto.kamera &&
+            metaSlot1.lokasiTersedia)
+        ? AnalisisLokasiFoto.hitungJarakMeter(
+            laporan.latitude,
+            laporan.longitude,
+            metaSlot1.latitude!,
+            metaSlot1.longitude!,
+          )
+        : null;
+
+    final labelTombolUtama = _memeriksaLokasiFoto
+        ? 'Memeriksa foto…'
+        : perluPeriksaUlang
+        ? 'Periksa Ulang Kecocokan Foto'
+        : (hasilTersimpan?.perluCobaLagi ?? false)
+        ? 'Coba lagi'
+        : 'Periksa Kecocokan Foto';
+
+    return _Panel(
+      judul: 'Pemeriksaan Lokasi Foto',
+      children: [
+        Text(
+          'Alat bantu ini memeriksa foto slot 1 jarak jauh (citra asli tanpa '
+          'stempel) melalui Google Cloud Vision API (deteksi landmark & OCR) '
+          'untuk membandingkan petunjuk lokasi visual dengan pin laporan. '
+          'Keputusan akhir tetap berada di tangan Admin.',
+          style: tema.textTheme.bodySmall?.copyWith(
+            color: skema.onSurfaceVariant,
+          ),
+        ),
+        if (fotoSlot1 == null)
+          _KotakInfoLokasiFoto(
+            ikon: Icons.photo_library_outlined,
+            warnaLatar: skema.surfaceContainerHigh,
+            warnaTeks: skema.onSurfaceVariant,
+            judul: 'Foto jarak jauh (slot 1) tidak tersedia',
+            pesan:
+                'Laporan lama ini tidak memiliki penanda slot atau foto jarak '
+                'jauh (slot 1), sehingga pemeriksaan lokasi foto jarak jauh '
+                'tidak dapat dijalankan.',
+          )
+        else
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: skema.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: skema.outlineVariant),
+            ),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 112,
+                    height: 80,
+                    child: Image.memory(
+                      Uint8List.fromList(fotoSlot1.dataFoto),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const Center(
+                        child: Icon(Icons.broken_image_outlined),
+                      ),
+                    ),
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Text(
+                        'Foto slot 1 · Area dari jarak jauh (tanpa stempel)',
+                        style: tema.textTheme.titleSmall,
+                      ),
+                      Text(
+                        'Berkas · ${fotoSlot1.namaBerkas} · Sumber · ${metaSlot1!.asal.nilaiDatabase}',
+                        style: tema.textTheme.bodySmall,
+                      ),
+                      if (metaSlot1.diambilAtUtc case final waktuAmbil?)
+                        Text(
+                          'Waktu jepretan · ${waktuWibWarga(waktuAmbil)}',
+                          style: tema.textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        // Konteks lokasi: dipisahkan tegas dari petunjuk hasil analisis visual
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: skema.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: skema.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              Text(
+                'Data lokasi referensi (konteks, bukan hasil analisis visual)',
+                style: tema.textTheme.titleSmall,
+              ),
+              _BarisKonteksLokasi(
+                ikon: Icons.place_outlined,
+                judul: 'Pin lokasi sampah',
+                isi:
+                    '${laporan.latitude.toStringAsFixed(6)}, '
+                    '${laporan.longitude.toStringAsFixed(6)} · '
+                    'Kecamatan ${laporan.kecamatan}'
+                    '${laporan.alamatPeta == null ? '' : '\n${laporan.alamatPeta}'}',
+              ),
+              _BarisKonteksLokasi(
+                ikon: Icons.my_location,
+                judul: 'Koordinat pengambilan foto (GPS kamera)',
+                isi: metaSlot1 == null
+                    ? 'Tidak tersedia pada laporan lama.'
+                    : metaSlot1.asal == AsalFoto.galeri
+                    ? 'Tidak berlaku (foto berasal dari galeri).'
+                    : metaSlot1.lokasiTersedia
+                    ? '${metaSlot1.latitude!.toStringAsFixed(6)}, '
+                          '${metaSlot1.longitude!.toStringAsFixed(6)}'
+                          '${metaSlot1.akurasiMeter == null ? '' : ' (±${metaSlot1.akurasiMeter!.round()} m)'}'
+                          '${metaSlot1.keteranganLokasi == null ? '' : '\n${metaSlot1.keteranganLokasi}'}'
+                          '${jarakGpsKePin == null ? '' : '\nJarak GPS kamera ke pin: ${AnalisisLokasiFoto.formatJarak(jarakGpsKePin)}'}'
+                    : 'Koordinat pengambilan foto belum tersedia saat jepretan.',
+              ),
+              Text(
+                'Catatan: GPS kamera hanya ditampilkan sebagai konteks dan '
+                'tidak dipakai sebagai pengganti hasil analisis visual.',
+                style: tema.textTheme.bodySmall?.copyWith(
+                  color: skema.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.icon(
+              key: const ValueKey('tombol-periksa-lokasi-foto'),
+              onPressed: fotoSlot1 == null || _memeriksaLokasiFoto
+                  ? null
+                  : () => _periksaLokasiFoto(bahan, fotoSlot1),
+              icon: _memeriksaLokasiFoto
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(
+                      perluPeriksaUlang ||
+                              (hasilTersimpan?.perluCobaLagi ?? false)
+                          ? Icons.refresh
+                          : Icons.document_scanner_outlined,
+                    ),
+              label: Text(labelTombolUtama),
+            ),
+            if (hasilTersimpan != null &&
+                fotoSlot1 != null &&
+                !_memeriksaLokasiFoto &&
+                !perluPeriksaUlang &&
+                !hasilTersimpan.perluCobaLagi)
+              OutlinedButton.icon(
+                key: const ValueKey('coba-lagi-lokasi-foto'),
+                onPressed: () => _periksaLokasiFoto(bahan, fotoSlot1),
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('Coba lagi'),
+              ),
+          ],
+        ),
+        if (_memeriksaLokasiFoto)
+          const LinearProgressIndicator(
+            semanticsLabel: 'Memeriksa kecocokan lokasi foto jarak jauh',
+          ),
+        if (perluPeriksaUlang)
+          _KotakInfoLokasiFoto(
+            ikon: Icons.update_outlined,
+            warnaLatar: skema.errorContainer,
+            warnaTeks: skema.onErrorContainer,
+            judul: 'Perlu diperiksa ulang',
+            pesan: alasanUlang,
+          ),
+        if (hasilTersimpan != null)
+          _KartuHasilAnalisisVisual(
+            hasil: hasilTersimpan,
+            usang: perluPeriksaUlang,
+            onCobaLagi: fotoSlot1 == null || _memeriksaLokasiFoto
+                ? null
+                : () => _periksaLokasiFoto(bahan, fotoSlot1),
+          ),
+      ],
+    );
+  }
+
   KlarifikasiLaporan? _usulanLokasi(BahanPemeriksaan bahan) {
     for (final data in bahan.klarifikasi) {
       if (data.idPermintaan == bahan.laporan.idVerifikasiTerakhir &&
@@ -224,15 +541,8 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
     final valid =
         bahan.keputusan.isNotEmpty &&
         HasilVerifikasi.sesuai.cocok(bahan.keputusan.first['hasil_tampil']);
-    return [
-      _Panel(
-        judul: 'Deskripsi, kategori, dan jenis sampah',
-        children: [
-          Text(bahan.kategori),
-          SelectableText(laporan.deskripsiLaporan),
-          Text(bahan.jenis.map((item) => item.namaJenis).join(', ')),
-        ],
-      ),
+
+    final kolomBukti = <Widget>[
       _Panel(
         judul: 'Foto asli',
         children: [
@@ -243,12 +553,26 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
             children: [
               for (final bukti in bahan.foto)
                 _FotoPemeriksaan(
-                  nama: bukti.foto.namaBerkas,
-                  bytes: Uint8List.fromList(bukti.foto.dataFoto),
+                  foto: bukti.foto,
+                  kodeLaporan: laporan.kodeLaporan ?? 'Laporan',
                   diunggah: bukti.diunggah,
                 ),
             ],
           ),
+        ],
+      ),
+      _Panel(
+        judul: 'Deskripsi, kategori, dan jenis sampah',
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              LabelGlow(bahan.kategori, icon: Icons.category_outlined),
+              for (final item in bahan.jenis) LabelGlow(item.namaJenis),
+            ],
+          ),
+          SelectableText(laporan.deskripsiLaporan),
         ],
       ),
       _Panel(
@@ -259,20 +583,26 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
           SelectableText(
             '${laporan.latitude.toStringAsFixed(6)}, '
             '${laporan.longitude.toStringAsFixed(6)}',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
           Text(
             laporan.metodeLokasi == MetodeLokasi.perangkat
                 ? 'Sumber pin · Lokasi perangkat'
                 : 'Sumber pin · Titik pada peta',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
           Text(
             'Lokasi dikonfirmasi · ${waktuWibWarga(laporan.lokasiDikonfirmasiAtUtc)}',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-          Text('Laporan tersimpan · ${waktuWibWarga(laporan.dibuatAtUtc)}'),
+          Text(
+            'Laporan tersimpan · ${waktuWibWarga(laporan.dibuatAtUtc)}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           SizedBox(
-            height: 300,
+            height: 280,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               child: PetaLaporan(pusatAwal: titik, titik: titik),
             ),
           ),
@@ -288,10 +618,13 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
               if (usulan.alamatPeta case final alamat?) Text(alamat),
               Text('${usulan.kecamatan} · ${usulan.patokan}'),
               SizedBox(
-                height: 260,
-                child: PetaLaporan(
-                  pusatAwal: LatLng(usulan.latitude, usulan.longitude),
-                  titik: LatLng(usulan.latitude, usulan.longitude),
+                height: 240,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: PetaLaporan(
+                    pusatAwal: LatLng(usulan.latitude, usulan.longitude),
+                    titik: LatLng(usulan.latitude, usulan.longitude),
+                  ),
                 ),
               ),
             ],
@@ -314,12 +647,14 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
               }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
                 children: [
                   for (final item in hasil)
                     Text(
                       'Foto ${item.pertama} dan ${item.kedua} · '
                       '${item.identik ? 'Identik' : 'Berbeda secara piksel'}'
                       ' · Selisih pola ${item.jarakPola}/64',
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                 ],
               );
@@ -327,6 +662,10 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
           ),
         ],
       ),
+    ];
+
+    final kolomTindakan = <Widget>[
+      _panelPemeriksaanLokasiFoto(bahan),
       if (laporan.statusPenanganan == StatusPenanganan.baru || bisaTinjau)
         ..._keputusan(bahan)
       else if (status == HasilVerifikasi.belumDapatDipastikan.statusBaru)
@@ -337,16 +676,22 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
           ],
         ),
       if (valid && status == 'Diterima')
-        FilledButton.icon(
-          onPressed: () => _bukaJadwal(bahan),
-          icon: const Icon(Icons.event_available_outlined),
-          label: const Text('Jadwalkan Pengangkutan'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: FilledButton.icon(
+            onPressed: () => _bukaJadwal(bahan),
+            icon: const Icon(Icons.event_available_outlined),
+            label: const Text('Jadwalkan Pengangkutan'),
+          ),
         ),
       if (valid && status == 'Diproses')
-        OutlinedButton.icon(
-          onPressed: () => _bukaJadwal(bahan),
-          icon: const Icon(Icons.calendar_today_outlined),
-          label: const Text('Lihat Jadwal Pengangkutan'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: OutlinedButton.icon(
+            onPressed: () => _bukaJadwal(bahan),
+            icon: const Icon(Icons.calendar_today_outlined),
+            label: const Text('Lihat Jadwal Pengangkutan'),
+          ),
         ),
       if (bahan.keputusan.isNotEmpty) ...[
         for (final item in bahan.keputusan)
@@ -356,6 +701,7 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
               Text(
                 '${item['nama_admin']} · '
                 '${waktuWibWarga(DateTime.parse(item['diperiksa_at_utc'] as String))}',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
               Text('Alasan · ${item['alasan']}'),
               if ((item['catatan'] as String).isNotEmpty)
@@ -372,6 +718,7 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
                     '${IndikatorVerifikasi.values.byName(baris['indikator'] as String).label}'
                     ' · ${baris['hasil']}'
                     '${(baris['temuan'] as String).isEmpty ? '' : '\n${baris['temuan']}'}',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
             ],
           ),
@@ -385,8 +732,42 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
             Text(
               '${item['status_lama'] ?? 'Laporan dikirim'} → ${item['status_baru']}\n'
               '${waktuWibWarga(DateTime.parse(item['diubah_at_utc'] as String))}',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
         ],
+      ),
+    ];
+
+    return [
+      LayoutBuilder(
+        builder: (context, batas) {
+          if (batas.maxWidth >= 960) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 18,
+              children: [
+                Expanded(
+                  flex: 6,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: kolomBukti,
+                  ),
+                ),
+                Expanded(
+                  flex: 5,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: kolomTindakan,
+                  ),
+                ),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [...kolomBukti, ...kolomTindakan],
+          );
+        },
       ),
     ];
   }
@@ -397,10 +778,9 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
       Form(
         key: _form,
         child: _Panel(
-          judul: 'Kesimpulan dan keputusan Admin',
+          judul: 'Keputusan Admin',
           children: [
             Text('Pemeriksa · ${widget.akun.nama}'),
-            _kolom(_kesimpulan, 'Kesimpulan', wajib: true),
             DropdownButtonFormField<HasilVerifikasi>(
               initialValue: _hasil,
               isExpanded: true,
@@ -511,16 +891,321 @@ class _Panel extends StatelessWidget {
   );
 }
 
+class _BarisKonteksLokasi extends StatelessWidget {
+  const _BarisKonteksLokasi({
+    required this.ikon,
+    required this.judul,
+    required this.isi,
+  });
+
+  final IconData ikon;
+  final String judul;
+  final String isi;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Icon(ikon, size: 18, color: tema.colorScheme.primary),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(
+                judul,
+                style: tema.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(isi, style: tema.textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _KotakInfoLokasiFoto extends StatelessWidget {
+  const _KotakInfoLokasiFoto({
+    required this.ikon,
+    required this.warnaLatar,
+    required this.warnaTeks,
+    required this.judul,
+    required this.pesan,
+  });
+
+  final IconData ikon;
+  final Color warnaLatar;
+  final Color warnaTeks;
+  final String judul;
+  final String pesan;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: warnaLatar,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 10,
+          children: [
+            Icon(ikon, size: 19, color: warnaTeks),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 3,
+                children: [
+                  Text(
+                    judul,
+                    style: tema.textTheme.titleSmall?.copyWith(
+                      color: warnaTeks,
+                    ),
+                  ),
+                  Text(
+                    pesan,
+                    style: tema.textTheme.bodySmall?.copyWith(color: warnaTeks),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _KartuHasilAnalisisVisual extends StatelessWidget {
+  const _KartuHasilAnalisisVisual({
+    required this.hasil,
+    required this.usang,
+    required this.onCobaLagi,
+  });
+
+  final HasilPemeriksaanLokasiFoto hasil;
+  final bool usang;
+  final VoidCallback? onCobaLagi;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final skema = tema.colorScheme;
+    final gelap = tema.brightness == Brightness.dark;
+
+    final (warnaBadgeLatar, warnaBadgeTeks, ikon) = switch (hasil.status) {
+      StatusKecocokanLokasiFoto.terindikasiCocok => (
+        gelap ? const Color(0xFF1F4236) : const Color(0xFFDCF6EB),
+        gelap ? const Color(0xFFA7F0D3) : const Color(0xFF0E684B),
+        Icons.verified_outlined,
+      ),
+      StatusKecocokanLokasiFoto.terindikasiTidakCocok => (
+        skema.errorContainer,
+        skema.onErrorContainer,
+        Icons.wrong_location_outlined,
+      ),
+      StatusKecocokanLokasiFoto.belumDapatDipastikan => (
+        gelap ? const Color(0xFF483A26) : const Color(0xFFFFF0CF),
+        gelap ? const Color(0xFFFFDEA1) : const Color(0xFF75501C),
+        Icons.help_outline,
+      ),
+      StatusKecocokanLokasiFoto.layananBelumDikonfigurasi => (
+        skema.surfaceContainerHigh,
+        skema.onSurfaceVariant,
+        Icons.settings_outlined,
+      ),
+      StatusKecocokanLokasiFoto.gagalMemeriksa => (
+        skema.errorContainer,
+        skema.onErrorContainer,
+        Icons.error_outline,
+      ),
+    };
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: usang
+            ? skema.surfaceContainerLow.withValues(alpha: 0.7)
+            : skema.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: usang ? skema.error : skema.outlineVariant,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Hasil analisis visual & pencocokan',
+                style: tema.textTheme.titleSmall,
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: warnaBadgeLatar,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 5,
+                    children: [
+                      Icon(ikon, size: 15, color: warnaBadgeTeks),
+                      Flexible(
+                        child: Text(
+                          hasil.status.label,
+                          style: TextStyle(
+                            color: warnaBadgeTeks,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (hasil.kodeStatusHttp case final kode?)
+                LabelGlow('HTTP $kode', icon: Icons.http),
+              if (usang)
+                LabelGlow('Hasil lama · usang', icon: Icons.history_outlined),
+            ],
+          ),
+          Text(
+            hasil.ringkasan,
+            style: tema.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          Text(hasil.alasan, style: tema.textTheme.bodySmall),
+          if (hasil.petunjuk.isNotEmpty) ...[
+            const Divider(height: 8),
+            Text(
+              'Petunjuk landmark & teks lokasi terbaca',
+              style: tema.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            for (final item in hasil.petunjuk)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 6,
+                children: [
+                  Icon(
+                    item.jenis == JenisPetunjukVisual.landmark
+                        ? Icons.account_balance_outlined
+                        : Icons.text_fields,
+                    size: 16,
+                    color: skema.primary,
+                  ),
+                  Expanded(
+                    child: Text(
+                      _ringkasPetunjuk(item),
+                      style: tema.textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+          ],
+          if (hasil.teksMentahOcr.isNotEmpty) ...[
+            const Divider(height: 8),
+            Text(
+              'Teks terbaca pada foto (OCR Vision)',
+              style: tema.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            SelectableText(
+              hasil.teksMentahOcr.join('\n'),
+              style: tema.textTheme.bodySmall,
+            ),
+          ],
+          Text(
+            'Diperiksa · ${waktuWibWarga(hasil.diperiksaAtUtc)}'
+            '${hasil.sumberAnalisis == null ? '' : ' · ${hasil.sumberAnalisis}'}',
+            style: tema.textTheme.bodySmall?.copyWith(
+              color: skema.onSurfaceVariant,
+            ),
+          ),
+          if (hasil.atribusiGeocoding case final atribusi?)
+            Text(
+              'Geocoding: $atribusi',
+              style: tema.textTheme.bodySmall?.copyWith(
+                color: skema.onSurfaceVariant,
+              ),
+            ),
+          if (hasil.perluCobaLagi && onCobaLagi != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const ValueKey('coba-lagi-lokasi-foto'),
+                onPressed: onCobaLagi,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('Coba lagi'),
+              ),
+            ),
+          Text(
+            'Hasil analisis Google Cloud Vision ini hanya bahan bantu. Keputusan '
+            'akhir, status laporan, dan penjadwalan tetap ditetapkan oleh Admin.',
+            style: tema.textTheme.bodySmall?.copyWith(
+              color: skema.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _ringkasPetunjuk(PetunjukLokasiVisual item) {
+    final labelJenis = item.jenis == JenisPetunjukVisual.landmark
+        ? 'Landmark'
+        : 'Teks';
+    final prefix = '$labelJenis "${item.teks}"';
+    if (item.terlaluUmum) {
+      return '$prefix — terlalu umum atau hanya nama wilayah umum';
+    }
+    if (item.ambigu) {
+      return '$prefix — beberapa lokasi mungkin (${item.namaLokasiTeridentifikasi ?? 'ambigu'})';
+    }
+    if (item.teridentifikasi && item.jarakMeterDariPin != null) {
+      return '$prefix → ${item.namaLokasiTeridentifikasi ?? item.teks} '
+          '(jarak ${AnalisisLokasiFoto.formatJarak(item.jarakMeterDariPin!)} dari pin)';
+    }
+    return '$prefix — koordinat lokasi belum ditemukan';
+  }
+}
+
 class _FotoPemeriksaan extends StatelessWidget {
   const _FotoPemeriksaan({
-    required this.nama,
-    required this.bytes,
+    required this.foto,
+    required this.kodeLaporan,
     required this.diunggah,
   });
 
-  final String nama;
-  final Uint8List bytes;
+  final FotoLaporan foto;
+  final String kodeLaporan;
   final DateTime diunggah;
+
+  String get nama => foto.namaBerkas;
+  Uint8List get bytes => Uint8List.fromList(foto.dataFoto);
 
   void _buka(BuildContext context) {
     final metadata = _bacaExif(bytes);
@@ -538,39 +1223,52 @@ class _FotoPemeriksaan extends StatelessWidget {
 
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Foto asli dan metadata'),
-        scrollable: true,
-        content: SizedBox(
-          width: 640,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              SizedBox(
-                height: 280,
-                child: InteractiveViewer(
-                  child: Center(child: _gambar(BoxFit.contain)),
-                ),
+      builder: (context) {
+        final ukuran = MediaQuery.sizeOf(context);
+        return AlertDialog(
+          title: const Text('Foto asli dan metadata'),
+          content: SizedBox(
+            width: (ukuran.width - 48).clamp(260, 640).toDouble(),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: InteractiveViewer(
+                      child: FotoBuktiBerstempel(
+                        foto: foto,
+                        kodeLaporan: kodeLaporan,
+                        tinggi: 280,
+                        fit: BoxFit.contain,
+                        lengkap: true,
+                      ),
+                    ),
+                  ),
+                  SelectableText(nama),
+                  Text('Foto tersimpan · ${waktuWibWarga(diunggah)}'),
+                  Text('Waktu pengambilan (EXIF) · $waktu'),
+                  Text('Koordinat kamera (EXIF) · $koordinat'),
+                  const Text(
+                    'Metadata foto dibaca sebagai bukti pendukung. '
+                    'Citra asli tanpa stempel tetap digunakan untuk Google Cloud '
+                    'Vision dan pemeriksaan kemiripan.',
+                  ),
+                ],
               ),
-              SelectableText(nama),
-              Text('Foto tersimpan · ${waktuWibWarga(diunggah)}'),
-              Text('Waktu pengambilan (EXIF) · $waktu'),
-              Text('Koordinat kamera (EXIF) · $koordinat'),
-              const Text(
-                'Metadata foto dibaca sebagai bukti pendukung. '
-                'Bandingkan dengan titik kejadian dan keterangan warga.',
-              ),
-            ],
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Tutup'),
-          ),
-        ],
-      ),
+          actions: [
+            TombolUnduhFotoBukti(foto: foto, kodeLaporan: kodeLaporan),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Tutup'),
+            ),
+          ],
+        );
+      },
     );
   }
 

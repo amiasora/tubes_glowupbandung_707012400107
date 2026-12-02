@@ -5,7 +5,8 @@ import '../models/laporan_sampah.dart';
 import '../models/verifikasi_laporan.dart';
 import '../services/sesi_akun.dart';
 import '../widgets/kerangka_warga.dart';
-import 'jadwal_operasional.dart' show JadwalAdmin;
+import 'jadwal_operasional.dart'
+    show JadwalAdmin, tampilkanDialogPeranPetugas;
 import 'pemeriksaan_admin.dart';
 
 export 'jadwal_operasional.dart' show DashboardPetugas;
@@ -204,6 +205,40 @@ class _DashboardAdminState extends State<DashboardAdmin> {
                     : widget.daftarLengkap
                     ? 'Telusuri laporan dan riwayat keputusan.'
                     : 'Halo, ${widget.akun.nama}. Tinjau laporan dan kelola penugasan.',
+                aksi: widget.khususJadwal
+                    ? OutlinedButton.icon(
+                        key: const ValueKey('atur-peran-penjadwalan'),
+                        onPressed: () async {
+                          final berubah = await tampilkanDialogPeranPetugas(
+                            context,
+                            akun: widget.akun,
+                          );
+                          if (context.mounted && berubah) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Peran operasional petugas diperbarui.',
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.badge_outlined, size: 18),
+                        label: const Text('Atur Peran Petugas'),
+                      )
+                    : !widget.daftarLengkap
+                    ? FilledButton.icon(
+                        onPressed: () async {
+                          await Navigator.pushNamed<void>(
+                            context,
+                            '/admin/laporan',
+                          );
+                          if (mounted) await _muatUlang();
+                        },
+                        icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                        label: const Text('Lihat Laporan Masuk'),
+                      )
+                    : null,
               ),
               if (!snapshot.hasData &&
                   snapshot.connectionState == ConnectionState.waiting)
@@ -360,26 +395,35 @@ class _DashboardAdminState extends State<DashboardAdmin> {
     return [
       if (!widget.daftarLengkap) ...[
         KisiGlow(
-          lebarMinimum: 126,
+          lebarMinimum: 132,
           kolomMaksimal: 5,
           children: [
-            _ringkasan(
-              'Perlu ditinjau',
-              antrean.length,
-              Icons.fact_check_outlined,
+            KartuRingkasanGlow(
+              label: 'Perlu ditinjau',
+              angka: antrean.length,
+              icon: Icons.fact_check_outlined,
+              aksenJingga: true,
             ),
-            _ringkasan(
-              'Diterima',
-              _jumlah(laporan, 'Diterima'),
-              Icons.check_circle_outline,
+            KartuRingkasanGlow(
+              label: 'Diterima',
+              angka: _jumlah(laporan, 'Diterima'),
+              icon: Icons.check_circle_outline,
             ),
-            _ringkasan(
-              'Diproses',
-              _jumlah(laporan, 'Diproses'),
-              Icons.local_shipping_outlined,
+            KartuRingkasanGlow(
+              label: 'Diproses',
+              angka: _jumlah(laporan, 'Diproses'),
+              icon: Icons.local_shipping_outlined,
             ),
-            _ringkasan('Selesai', _jumlah(laporan, 'Selesai'), Icons.task_alt),
-            _ringkasan('Ditolak', _jumlah(laporan, 'Ditolak'), Icons.block),
+            KartuRingkasanGlow(
+              label: 'Selesai',
+              angka: _jumlah(laporan, 'Selesai'),
+              icon: Icons.task_alt,
+            ),
+            KartuRingkasanGlow(
+              label: 'Ditolak',
+              angka: _jumlah(laporan, 'Ditolak'),
+              icon: Icons.block,
+            ),
           ],
         ),
         const SizedBox(height: 22),
@@ -477,26 +521,12 @@ class _DashboardAdminState extends State<DashboardAdmin> {
   int _jumlah(List<Map<String, Object?>> laporan, String status) =>
       laporan.where((item) => item['status_penanganan'] == status).length;
 
-  Widget _ringkasan(String label, int jumlah, IconData ikon) => Card(
-    margin: EdgeInsets.zero,
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(ikon, size: 19, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(height: 6),
-          Text('$jumlah', style: Theme.of(context).textTheme.headlineSmall),
-          Text(label),
-        ],
-      ),
-    ),
-  );
-
   Widget _kartuLaporan(
     Map<String, Object?> item, {
     bool jadwalBerjalan = false,
   }) {
+    final tema = Theme.of(context);
+    final skema = tema.colorScheme;
     final status = item['status_penanganan'] as String;
     final waktu = waktuWibWarga(
       DateTime.parse(item['dibuat_at_utc'] as String),
@@ -504,54 +534,89 @@ class _DashboardAdminState extends State<DashboardAdmin> {
     final baru = status == StatusPenanganan.baru.nilaiDatabase;
     final klarifikasiMasuk = item['klarifikasi_masuk_at_utc'] as String?;
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 8,
+          spacing: 10,
           children: [
             Wrap(
-              spacing: 12,
-              runSpacing: 4,
+              spacing: 8,
+              runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   '${item['kode_laporan']}',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: tema.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 LabelGlow(status),
                 if (klarifikasiMasuk != null)
                   const LabelGlow('Klarifikasi masuk'),
               ],
             ),
-            Text('${item['nama_kategori']} · ${item['kecamatan']}'),
-            Text('${item['deskripsi_lokasi']} · $waktu'),
-            if (klarifikasiMasuk != null)
-              Text(
-                'Masuk antrean · ${waktuWibWarga(DateTime.parse(klarifikasiMasuk))}',
-              ),
-            Text(
-              'Verifikasi · ${item['hasil_verifikasi'] ?? 'Belum ada keputusan'}',
-            ),
-            if (_siapJadwal(item) || jadwalBerjalan)
-              FilledButton.icon(
-                onPressed: () => _jadwalkan(item),
-                icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                label: Text(
-                  jadwalBerjalan ? 'Lihat jadwal' : 'Jadwalkan Pengangkutan',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                Text(
+                  '${item['kecamatan']} · ${item['deskripsi_lokasi']}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: tema.textTheme.bodyMedium,
                 ),
-              ),
-            FilledButton.tonalIcon(
-              onPressed: () => _bukaLaporan(item['id_laporan'] as int),
-              icon: const Icon(Icons.arrow_forward, size: 18),
-              label: Text(
-                klarifikasiMasuk != null
-                    ? 'Tinjau Klarifikasi'
-                    : baru
-                    ? 'Tinjau laporan'
-                    : 'Buka Riwayat Keputusan',
-              ),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      '${item['nama_kategori']}',
+                      style: tema.textTheme.bodySmall?.copyWith(
+                        color: skema.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(waktu, style: tema.textTheme.bodySmall),
+                  ],
+                ),
+                if (klarifikasiMasuk != null)
+                  Text(
+                    'Masuk antrean · ${waktuWibWarga(DateTime.parse(klarifikasiMasuk))}',
+                    style: tema.textTheme.bodySmall,
+                  ),
+                Text(
+                  'Verifikasi · ${item['hasil_verifikasi'] ?? 'Belum ada keputusan'}',
+                  style: tema.textTheme.bodySmall,
+                ),
+              ],
+            ),
+            const Divider(height: 1),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (_siapJadwal(item) || jadwalBerjalan)
+                  FilledButton.icon(
+                    onPressed: () => _jadwalkan(item),
+                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                    label: Text(
+                      jadwalBerjalan ? 'Lihat jadwal' : 'Jadwalkan Pengangkutan',
+                    ),
+                  ),
+                FilledButton.tonalIcon(
+                  onPressed: () => _bukaLaporan(item['id_laporan'] as int),
+                  icon: const Icon(Icons.arrow_forward, size: 18),
+                  label: Text(
+                    klarifikasiMasuk != null
+                        ? 'Tinjau Klarifikasi'
+                        : baru
+                        ? 'Tinjau laporan'
+                        : 'Buka Riwayat Keputusan',
+                  ),
+                ),
+              ],
             ),
           ],
         ),

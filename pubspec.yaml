@@ -50,6 +50,7 @@ dependencies:
   hive: 2.2.3
   hive_flutter: 1.1.0
   shared_preferences: 2.5.3
+  camera: ^0.12.2
 
 dev_dependencies:
   flutter_test:
@@ -77,6 +78,7 @@ flutter:
   assets:
     - assets/wilayah_bandung.json
     - assets/kategori_awal.json
+    - assets/images/glow_up_bandung_logo.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

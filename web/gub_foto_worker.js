@@ -89,9 +89,17 @@ async function kompresJpeg(gambar, ukuranAwal) {
   const ctx = kanvas.getContext('2d', { alpha: false });
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(gambar, 0, 0, kanvas.width, kanvas.height);
-  const blob = await kanvas.convertToBlob({ type: 'image/jpeg', quality: 0.84 });
-  if (blob.type !== 'image/jpeg' || blob.size >= ukuranAwal) return null;
-  return new Uint8Array(await blob.arrayBuffer());
+  for (const kualitas of [0.84, 0.72, 0.6]) {
+    const blob = await kanvas.convertToBlob({
+      type: 'image/jpeg',
+      quality: kualitas,
+    });
+    if (blob.type !== 'image/jpeg') return null;
+    if (blob.size <= 2000000 && blob.size < ukuranAwal) {
+      return new Uint8Array(await blob.arrayBuffer());
+    }
+  }
+  return null;
 }
 
 self.onmessage = async ({ data: { data, kompres } }) => {
@@ -109,7 +117,8 @@ self.onmessage = async ({ data: { data, kompres } }) => {
     );
     const piksel = await sidikPiksel(gambar);
     const pola = polaFoto(gambar);
-    const hasil = kompres && info.jpg && !info.punyaMetadata
+    const melebihiBatas = data.length > 2000000;
+    const hasil = kompres && ((info.jpg && (!info.punyaMetadata || melebihiBatas)) || melebihiBatas)
       ? await kompresJpeg(gambar, data.length)
       : null;
     self.postMessage({ piksel, pola, data: hasil }, hasil ? [hasil.buffer] : []);
