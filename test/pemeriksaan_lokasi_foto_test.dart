@@ -94,7 +94,7 @@ void main() {
         return http.Response(
           jsonEncode({
             'provider': 'Google Cloud Vision API',
-            'atribusiGeocoding': 'OpenStreetMap Nominatim',
+            'atribusiGeocoding': 'Google Places API (New)',
             'landmarks': [
               {
                 'nama': 'Gedung Sate',
@@ -133,6 +133,7 @@ void main() {
 
       expect(hasil.status, StatusKecocokanLokasiFoto.terindikasiCocok);
       expect(hasil.sumberAnalisis, 'Google Cloud Vision API');
+      expect(hasil.atribusiGeocoding, 'Google Places API (New)');
       expect(hasil.petunjuk.any((p) => p.teks == 'Gedung Sate'), isTrue);
       // Pastikan byte yang dikirim ke Vision adalah citra asli tanpa stempel.
       expect(base64Terkirim, base64Encode(bytesAsli));
@@ -143,7 +144,7 @@ void main() {
         return http.Response(
           jsonEncode({
             'provider': 'Google Cloud Vision API',
-            'atribusiGeocoding': 'OpenStreetMap Nominatim',
+            'atribusiGeocoding': 'Google Places API (New)',
             'landmarks': const [],
             'teksPenuh': 'PASAR BARU TRADE CENTER',
             'barisTeks': ['PASAR BARU TRADE CENTER'],
@@ -302,11 +303,51 @@ void main() {
       },
     );
 
-    test('6. Tesseract.js tidak lagi dimuat di web/index.html dan proxy tersedia', () {
+    test('6. Tidak ada lagi referensi Tesseract, Photon, Nominatim, Stadia, atau flutter_map di kode produksi', () {
       final indexHtml = File('web/index.html').readAsStringSync();
       expect(indexHtml.contains('tesseract'), isFalse);
       expect(indexHtml.contains('gub_ocr_bridge'), isFalse);
-      expect(File('tool/proxy_analisis_lokasi_foto.dart').existsSync(), isTrue);
+      final proxy = File('tool/proxy_analisis_lokasi_foto.dart').readAsStringSync();
+      expect(proxy.contains('nominatim.openstreetmap.org'), isFalse);
+      expect(proxy.contains('places.googleapis.com/v1/places:searchText'), isTrue);
+      expect(proxy.contains('maps.googleapis.com'), isTrue);
+      expect(proxy.contains("'key': apiKey"), isTrue);
+      final layananLokasi = File('lib/services/layanan_lokasi.dart').readAsStringSync();
+      expect(layananLokasi.contains('photon.komoot.io'), isFalse);
+      final peta = File('lib/pages/pilih_lokasi_laporan.dart').readAsStringSync();
+      expect(peta.contains('flutter_map'), isFalse);
+      expect(peta.contains('stadiamaps'), isFalse);
+      expect(peta.contains('openstreetmap'), isFalse);
+    });
+
+    test('7. Catatan kegagalan Google Places API (New) diteruskan aman saat OCR Vision berhasil', () async {
+      final layanan = LayananPemeriksaanLokasiFotoVision(
+        proxyBaseUrl: 'http://127.0.0.1:8787',
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'provider': 'Google Cloud Vision API',
+              'atribusiGeocoding': 'Google Places API (New)',
+              'catatanPencarianLokasi':
+                  'Google Places API (New) gagal (HTTP 403): API belum diaktifkan.',
+              'landmarks': const [],
+              'barisTeks': ['JL. BRAGA NO. 58'],
+              'geocoding': <String, Object?>{},
+            }),
+            200,
+          ),
+        ),
+      );
+
+      final hasil = await layanan.periksa(
+        bytesFotoTanpaStempel: _buatJpg(seed: 5),
+        mimeType: 'image/jpeg',
+        sidik: sidikBraga,
+      );
+
+      expect(hasil.status, StatusKecocokanLokasiFoto.belumDapatDipastikan);
+      expect(hasil.atribusiGeocoding, 'Google Places API (New)');
+      expect(hasil.catatanPencarianLokasi, contains('Google Places API (New)'));
     });
   });
 
@@ -747,6 +788,176 @@ void main() {
           }
         });
         expect(find.text('Jadwalkan Pengangkutan'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Hasil pemeriksaan foto: kegagalan pemrosesan tampil jelas dengan Coba bandingkan lagi, dan Keputusan Admin tetap dapat disimpan ke SQLite',
+      (tester) async {
+        final waktu = DateTime.utc(2026, 12, 3, 5, 0);
+        late final LaporanSampah laporan;
+
+        await tester.runAsync(() async {
+          laporan = await database.tambahLaporan(
+            LaporanSampah(
+              idWarga: 1,
+              idKategori: idKategori,
+              deskripsiLaporan: 'Uji kegagalan perbandingan foto.',
+              deskripsiLokasi: 'Jl. Braga No. 58',
+              kecamatan: 'Sumur Bandung',
+              latitude: -6.917474,
+              longitude: 107.609810,
+              alamatPeta: 'Jl. Braga No. 58, Sumur Bandung, Kota Bandung',
+              metodeLokasi: MetodeLokasi.peta,
+              lokasiDikonfirmasiAtUtc: waktu,
+              dibuatAtUtc: waktu,
+              kunciKirim: 'uji-banding-foto-galat-1',
+            ),
+            idJenisSampah: [idJenis],
+            foto: [
+              FotoLaporan.baru(
+                namaBerkas: 'slot1.jpg',
+                bytes: _buatJpg(seed: 41),
+                metadata: MetadataPengambilan.kamera(slot: 1, diambilAtUtc: waktu),
+              ),
+              FotoLaporan.baru(
+                namaBerkas: 'slot2.jpg',
+                bytes: _buatJpg(seed: 42),
+                metadata: MetadataPengambilan.kamera(slot: 2, diambilAtUtc: waktu),
+              ),
+              FotoLaporan.baru(
+                namaBerkas: 'slot3.jpg',
+                bytes: _buatJpg(seed: 43),
+                metadata: MetadataPengambilan.kamera(slot: 3, diambilAtUtc: waktu),
+              ),
+            ],
+          );
+        });
+
+        var percobaanBanding = 0;
+        Future<List<PasanganFoto>> pembandingUji(List<FotoLaporan> daftar) async {
+          percobaanBanding++;
+          if (percobaanBanding == 1) {
+            throw const FormatException(
+              'Worker pemrosesan gambar gagal membaca salah satu foto.',
+            );
+          }
+          return PemeriksaanFoto.bandingkan(daftar);
+        }
+
+        final pemeriksaGagal = _PemeriksaAntrean([
+          (sidik) => HasilPemeriksaanLokasiFoto(
+            status: StatusKecocokanLokasiFoto.gagalMemeriksa,
+            ringkasan: 'Pemeriksaan Google Cloud Vision gagal (HTTP 502).',
+            alasan: 'Proxy mengembalikan galat layanan.',
+            sidik: sidik,
+            diperiksaAtUtc: DateTime.utc(2026, 12, 3, 5, 1),
+            sumberAnalisis: 'Google Cloud Vision API',
+            kodeStatusHttp: 502,
+          ),
+        ]);
+
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = const Size(1366, 900);
+        addTearDown(tester.view.reset);
+
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: PemeriksaanAdmin(
+                    akun: admin,
+                    idLaporan: laporan.idLaporan!,
+                    onBerubah: () {},
+                    pemeriksaLokasiFoto: pemeriksaGagal,
+                    pembandingFoto: pembandingUji,
+                  ),
+                ),
+              ),
+            ),
+          );
+          for (var i = 0; i < 40; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+            await tester.pump();
+            if (find.text('Perbandingan foto gagal diproses').evaluate().isNotEmpty) {
+              break;
+            }
+          }
+        });
+
+        // Kegagalan tidak lagi ditelan menjadi "Perbandingan foto tidak tersedia."
+        expect(find.text('Perbandingan foto gagal diproses'), findsOneWidget);
+        expect(find.textContaining('Worker pemrosesan gambar gagal'), findsOneWidget);
+        expect(find.text('Perbandingan foto tidak tersedia.'), findsNothing);
+
+        // Klik Coba bandingkan lagi -> berhasil menampilkan 3 pasangan SHA-256 / dHash
+        final tombolUlangBanding = find.byKey(
+          const ValueKey('coba-lagi-banding-foto'),
+        );
+        await tester.ensureVisible(tombolUlangBanding);
+        await tester.runAsync(() async {
+          await tester.tap(tombolUlangBanding);
+          await tester.pump();
+          for (var i = 0; i < 40; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+            await tester.pump();
+            if (find.textContaining('Foto 1 dan 2').evaluate().isNotEmpty) {
+              break;
+            }
+          }
+        });
+        expect(find.textContaining('Foto 1 dan 2'), findsOneWidget);
+        expect(find.textContaining('Foto 2 dan 3'), findsOneWidget);
+        expect(percobaanBanding, 2);
+
+        // Meski Pemeriksaan Lokasi Foto gagal, Keputusan Admin tetap bisa disimpan ke SQLite
+        final tombolPeriksa = find.byKey(
+          const ValueKey('tombol-periksa-lokasi-foto'),
+        );
+        await tester.ensureVisible(tombolPeriksa);
+        await tester.tap(tombolPeriksa);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.text('Pemeriksaan gagal'), findsOneWidget);
+
+        final dropdown = find.byType(DropdownButtonFormField<HasilVerifikasi>);
+        await tester.ensureVisible(dropdown);
+        await tester.tap(dropdown);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text('Sesuai').last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        final simpan = find.text('Simpan Keputusan');
+        await tester.ensureVisible(simpan);
+        await tester.runAsync(() async {
+          await tester.tap(simpan);
+          await tester.pump();
+          for (var i = 0; i < 40; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+            await tester.pump();
+            if (find.text('Jadwalkan Pengangkutan').evaluate().isNotEmpty) {
+              break;
+            }
+          }
+        });
+        expect(find.text('Jadwalkan Pengangkutan'), findsOneWidget);
+
+        // Verifikasi benar-benar tersimpan di SQLite
+        late final BahanPemeriksaan? bahanTersimpan;
+        await tester.runAsync(() async {
+          bahanTersimpan = await database.ambilBahanPemeriksaan(
+            idAdmin: admin.id,
+            idLaporan: laporan.idLaporan!,
+          );
+        });
+        expect(
+          bahanTersimpan?.laporan.statusPenanganan,
+          StatusPenanganan.diterima,
+        );
       },
     );
   });

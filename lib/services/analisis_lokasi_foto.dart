@@ -231,6 +231,7 @@ class AnalisisLokasiFoto {
     required DateTime diperiksaAtUtc,
     String sumberAnalisis = 'Google Cloud Vision API',
     String? atribusiGeocoding,
+    String? catatanPencarianLokasi,
   }) {
     final barisBersih = barisTeks
         .map((b) => b.replaceAll(RegExp(r'\s+'), ' ').trim())
@@ -383,6 +384,7 @@ class AnalisisLokasiFoto {
         teksMentahOcr: const <String>[],
         sumberAnalisis: sumberAnalisis,
         atribusiGeocoding: atribusiGeocoding,
+        catatanPencarianLokasi: catatanPencarianLokasi,
       );
     }
 
@@ -402,6 +404,7 @@ class AnalisisLokasiFoto {
         teksMentahOcr: potonganOcr,
         sumberAnalisis: sumberAnalisis,
         atribusiGeocoding: atribusiGeocoding,
+        catatanPencarianLokasi: catatanPencarianLokasi,
       );
     }
 
@@ -427,6 +430,7 @@ class AnalisisLokasiFoto {
         teksMentahOcr: potonganOcr,
         sumberAnalisis: sumberAnalisis,
         atribusiGeocoding: atribusiGeocoding,
+        catatanPencarianLokasi: catatanPencarianLokasi,
       );
     }
 
@@ -452,6 +456,7 @@ class AnalisisLokasiFoto {
         teksMentahOcr: potonganOcr,
         sumberAnalisis: sumberAnalisis,
         atribusiGeocoding: atribusiGeocoding,
+        catatanPencarianLokasi: catatanPencarianLokasi,
       );
     }
 
@@ -469,6 +474,7 @@ class AnalisisLokasiFoto {
         teksMentahOcr: potonganOcr,
         sumberAnalisis: sumberAnalisis,
         atribusiGeocoding: atribusiGeocoding,
+        catatanPencarianLokasi: catatanPencarianLokasi,
       );
     }
 
@@ -490,6 +496,7 @@ class AnalisisLokasiFoto {
         teksMentahOcr: potonganOcr,
         sumberAnalisis: sumberAnalisis,
         atribusiGeocoding: atribusiGeocoding,
+        catatanPencarianLokasi: catatanPencarianLokasi,
       );
     }
 
@@ -512,6 +519,7 @@ class AnalisisLokasiFoto {
         teksMentahOcr: potonganOcr,
         sumberAnalisis: sumberAnalisis,
         atribusiGeocoding: atribusiGeocoding,
+        catatanPencarianLokasi: catatanPencarianLokasi,
       );
     }
 
@@ -530,6 +538,7 @@ class AnalisisLokasiFoto {
       teksMentahOcr: potonganOcr,
       sumberAnalisis: sumberAnalisis,
       atribusiGeocoding: atribusiGeocoding,
+      catatanPencarianLokasi: catatanPencarianLokasi,
     );
   }
 

@@ -253,6 +253,9 @@ class LayananPemeriksaanLokasiFotoVision implements PemeriksaLokasiFoto {
         sumberAnalisis:
             payload['provider']?.toString() ?? 'Google Cloud Vision API',
         atribusiGeocoding: payload['atribusiGeocoding']?.toString(),
+        catatanPencarianLokasi: _bersihkanPesan(
+          payload['catatanPencarianLokasi']?.toString(),
+        ),
       );
     } on TimeoutException {
       return HasilPemeriksaanLokasiFoto(

@@ -122,6 +122,7 @@ class HasilPemeriksaanLokasiFoto {
     this.teksMentahOcr = const <String>[],
     this.sumberAnalisis,
     this.atribusiGeocoding,
+    this.catatanPencarianLokasi,
     this.kodeStatusHttp,
   });
 
@@ -134,6 +135,7 @@ class HasilPemeriksaanLokasiFoto {
   final List<String> teksMentahOcr;
   final String? sumberAnalisis;
   final String? atribusiGeocoding;
+  final String? catatanPencarianLokasi;
   final int? kodeStatusHttp;
 
   bool get perluCobaLagi =>

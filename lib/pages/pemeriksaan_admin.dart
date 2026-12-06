@@ -27,12 +27,14 @@ class PemeriksaanAdmin extends StatefulWidget {
     required this.idLaporan,
     required this.onBerubah,
     this.pemeriksaLokasiFoto,
+    this.pembandingFoto,
   });
 
   final AkunAktif akun;
   final int idLaporan;
   final VoidCallback onBerubah;
   final PemeriksaLokasiFoto? pemeriksaLokasiFoto;
+  final Future<List<PasanganFoto>> Function(List<FotoLaporan>)? pembandingFoto;
 
   @override
   State<PemeriksaanAdmin> createState() => _PemeriksaanAdminState();
@@ -42,7 +44,7 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
   final _db = DatabaseHelper.instance;
   final _form = GlobalKey<FormState>();
   final _kebutuhan = TextEditingController();
-  Future<List<PasanganFoto>>? _pasangan;
+  Future<({List<PasanganFoto>? data, String? galat})>? _pasangan;
   late Future<BahanPemeriksaan?> _bahan;
   HasilVerifikasi? _hasil;
   int? _idLokasiPilihan;
@@ -57,6 +59,18 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
   PemeriksaLokasiFoto get _pemeriksaLokasi =>
       widget.pemeriksaLokasiFoto ?? LayananPemeriksaanLokasiFotoVision.instance;
 
+  Future<({List<PasanganFoto>? data, String? galat})> _mulaiBandingFoto(
+    BahanPemeriksaan bahan,
+  ) async {
+    try {
+      final fungsi = widget.pembandingFoto ?? PemeriksaanFoto.bandingkan;
+      final data = await fungsi(bahan.foto.map((bukti) => bukti.foto).toList());
+      return (data: data, galat: null);
+    } catch (galat) {
+      return (data: null, galat: _pesanGalatBandingFoto(galat));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -70,6 +84,7 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
     if (oldWidget.idLaporan != widget.idLaporan) {
       _urutanPeriksaLokasi++;
       _memeriksaLokasiFoto = false;
+      _pasangan = null;
       _hasilLokasiFoto = RiwayatSesiPemeriksaanLokasiFoto.ambil(
         widget.idLaporan,
       );
@@ -83,13 +98,7 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
       idLaporan: widget.idLaporan,
     );
     if (bahan != null && mounted) {
-      _pasangan =
-          PemeriksaanFoto.bandingkan(
-            bahan.foto.map((bukti) => bukti.foto).toList(),
-          ).then<List<PasanganFoto>>(
-            (data) => data,
-            onError: (Object _) => const <PasanganFoto>[],
-          );
+      _pasangan = bahan.foto.length >= 2 ? _mulaiBandingFoto(bahan) : null;
     }
     return bahan;
   }
@@ -102,11 +111,26 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
 
   void _muatUlang() {
     setState(() {
+      _pasangan = null;
       _bahan = _ambil();
       _perluMuatUlang = false;
       _idLokasiPilihan = null;
       _galat = null;
     });
+  }
+
+  void _ulangBandingFoto(BahanPemeriksaan bahan) {
+    if (bahan.foto.length < 2) return;
+    setState(() {
+      _pasangan = _mulaiBandingFoto(bahan);
+    });
+  }
+
+  static String _pesanGalatBandingFoto(Object? galat) {
+    if (galat is FormatException && galat.message.trim().isNotEmpty) {
+      return galat.message.trim();
+    }
+    return 'Terjadi kendala saat memproses perbandingan sidik piksel dan pola foto.';
   }
 
   Future<void> _simpan(BahanPemeriksaan bahan) async {
@@ -617,6 +641,13 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
             children: [
               if (usulan.alamatPeta case final alamat?) Text(alamat),
               Text('${usulan.kecamatan} · ${usulan.patokan}'),
+              Text(
+                'Usulan: ${usulan.latitude.toStringAsFixed(6)}, '
+                '${usulan.longitude.toStringAsFixed(6)} · '
+                'Pin awal: ${titik.latitude.toStringAsFixed(6)}, '
+                '${titik.longitude.toStringAsFixed(6)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
               SizedBox(
                 height: 240,
                 child: ClipRRect(
@@ -624,6 +655,9 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
                   child: PetaLaporan(
                     pusatAwal: LatLng(usulan.latitude, usulan.longitude),
                     titik: LatLng(usulan.latitude, usulan.longitude),
+                    labelTitik: 'Usulan lokasi Warga',
+                    titikSekunder: titik,
+                    labelTitikSekunder: 'Pin laporan awal',
                   ),
                 ),
               ),
@@ -635,31 +669,95 @@ class _PemeriksaanAdminState extends State<PemeriksaanAdmin> {
         children: [
           if (bahan.foto.length != 3)
             Text('Laporan ini memiliki ${bahan.foto.length} foto.'),
-          FutureBuilder<List<PasanganFoto>>(
-            future: _pasangan,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const LinearProgressIndicator();
-              }
-              final hasil = snapshot.data;
-              if (hasil == null || hasil.isEmpty) {
-                return const Text('Perbandingan foto tidak tersedia.');
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4,
-                children: [
-                  for (final item in hasil)
-                    Text(
-                      'Foto ${item.pertama} dan ${item.kedua} · '
-                      '${item.identik ? 'Identik' : 'Berbeda secara piksel'}'
-                      ' · Selisih pola ${item.jarakPola}/64',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                ],
-              );
-            },
-          ),
+          if (bahan.foto.length < 2)
+            const Text(
+              'Minimal 2 foto diperlukan untuk perbandingan kemiripan.',
+            )
+          else
+            FutureBuilder<({List<PasanganFoto>? data, String? galat})>(
+              future: _pasangan,
+              builder: (context, snapshot) {
+                final tema = Theme.of(context);
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    children: [
+                      const LinearProgressIndicator(),
+                      Text(
+                        'Membandingkan sidik piksel (SHA-256) dan pola (dHash) foto…',
+                        style: tema.textTheme.bodySmall,
+                      ),
+                    ],
+                  );
+                }
+                final pesanGalat = snapshot.hasError
+                    ? _pesanGalatBandingFoto(snapshot.error)
+                    : snapshot.data?.galat;
+                if (pesanGalat != null) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: [
+                      _KotakInfoLokasiFoto(
+                        ikon: Icons.error_outline,
+                        warnaLatar: tema.colorScheme.errorContainer,
+                        warnaTeks: tema.colorScheme.onErrorContainer,
+                        judul: 'Perbandingan foto gagal diproses',
+                        pesan:
+                            '$pesanGalat '
+                            'Admin tetap dapat menilai foto secara visual dan menyimpan keputusan.',
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('coba-lagi-banding-foto'),
+                          onPressed: () => _ulangBandingFoto(bahan),
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: const Text('Coba bandingkan lagi'),
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                final hasil = snapshot.data?.data;
+                if (hasil == null || hasil.isEmpty) {
+                  return const Text('Perbandingan foto belum tersedia.');
+                }
+                final adaMirip = hasil.any(PemeriksaanFoto.terlaluMirip);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    if (adaMirip)
+                      _KotakInfoLokasiFoto(
+                        ikon: Icons.warning_amber_rounded,
+                        warnaLatar: tema.colorScheme.errorContainer,
+                        warnaTeks: tema.colorScheme.onErrorContainer,
+                        judul: 'Ada pasangan foto identik atau terlalu mirip',
+                        pesan:
+                            'Selisih pola ≤ ${PemeriksaanFoto.ambangMiripBit}/64 atau piksel identik. '
+                            'Periksa kembali apakah foto diambil dari sudut berbeda.',
+                      ),
+                    for (final item in hasil)
+                      Text(
+                        'Foto ${item.pertama} dan ${item.kedua} · '
+                        '${item.identik ? 'Identik' : 'Berbeda secara piksel'}'
+                        ' · Selisih pola ${item.jarakPola}/64'
+                        '${PemeriksaanFoto.terlaluMirip(item) ? ' · Perlu perhatian' : ''}',
+                        style: tema.textTheme.bodySmall?.copyWith(
+                          color: PemeriksaanFoto.terlaluMirip(item)
+                              ? tema.colorScheme.error
+                              : null,
+                          fontWeight: PemeriksaanFoto.terlaluMirip(item)
+                              ? FontWeight.w600
+                              : null,
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
         ],
       ),
     ];
@@ -1145,9 +1243,17 @@ class _KartuHasilAnalisisVisual extends StatelessWidget {
               color: skema.onSurfaceVariant,
             ),
           ),
+          if (hasil.catatanPencarianLokasi case final catatan?)
+            _KotakInfoLokasiFoto(
+              ikon: Icons.info_outline,
+              warnaLatar: skema.surfaceContainerHigh,
+              warnaTeks: skema.onSurfaceVariant,
+              judul: 'Catatan pencarian lokasi',
+              pesan: catatan,
+            ),
           if (hasil.atribusiGeocoding case final atribusi?)
             Text(
-              'Geocoding: $atribusi',
+              'Pencarian lokasi: $atribusi',
               style: tema.textTheme.bodySmall?.copyWith(
                 color: skema.onSurfaceVariant,
               ),
