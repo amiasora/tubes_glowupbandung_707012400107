@@ -6,6 +6,7 @@ class TitikLaporan {
     required this.longitude,
     required this.kecamatan,
     this.alamatPeta,
+    this.kabupatenKota,
     required this.metodeLokasi,
     required this.dikonfirmasiAtUtc,
   });
@@ -14,6 +15,7 @@ class TitikLaporan {
   final double longitude;
   final String kecamatan;
   final String? alamatPeta;
+  final String? kabupatenKota;
   final MetodeLokasi metodeLokasi;
   final DateTime dikonfirmasiAtUtc;
 
@@ -23,7 +25,9 @@ class TitikLaporan {
     required double longitude,
     required String kecamatan,
     String? alamatPeta,
+    String? kabupatenKota,
     required MetodeLokasi metodeLokasi,
+    DateTime? dikonfirmasiAtUtc,
   }) {
     if (!latitude.isFinite || latitude < -90 || latitude > 90) {
       throw const FormatException('Latitude tidak valid.');
@@ -39,13 +43,15 @@ class TitikLaporan {
       );
     }
 
+    final kabKota = kabupatenKota?.trim();
     return TitikLaporan._(
       latitude: double.parse(latitude.toStringAsFixed(6)),
       longitude: double.parse(longitude.toStringAsFixed(6)),
       kecamatan: wilayah,
       alamatPeta: alamatPeta,
+      kabupatenKota: kabKota != null && kabKota.isNotEmpty ? kabKota : null,
       metodeLokasi: metodeLokasi,
-      dikonfirmasiAtUtc: DateTime.now().toUtc(),
+      dikonfirmasiAtUtc: (dikonfirmasiAtUtc ?? DateTime.now()).toUtc(),
     );
   }
 }

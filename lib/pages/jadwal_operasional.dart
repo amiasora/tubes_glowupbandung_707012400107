@@ -13,6 +13,7 @@ import '../services/layanan_foto.dart';
 import '../services/sesi_akun.dart';
 import '../widgets/kerangka_warga.dart';
 import '../widgets/stempel_foto.dart';
+import 'penugasan_petugas_api.dart';
 import 'pilih_lokasi_laporan.dart';
 import 'selesai_pengangkutan.dart';
 
@@ -1563,18 +1564,23 @@ class DashboardPetugas extends StatefulWidget {
 }
 
 class _DashboardPetugasState extends State<DashboardPetugas> {
-  late Future<List<PenugasanPetugas>> _daftar;
+  Future<List<PenugasanPetugas>>? _daftar;
+
+  bool get _modeApi => widget.akun.modeApi;
 
   @override
   void initState() {
     super.initState();
-    _daftar = _ambil();
+    if (!_modeApi) {
+      _daftar = _ambil();
+    }
   }
 
   Future<List<PenugasanPetugas>> _ambil() =>
       DatabaseHelper.instance.ambilPenugasanPetugas(widget.akun.id);
 
   void _muatUlang() {
+    if (_modeApi) return;
     final daftar = _ambil();
     setState(() {
       _daftar = daftar;
@@ -1592,7 +1598,49 @@ class _DashboardPetugasState extends State<DashboardPetugas> {
   }
 
   @override
-  Widget build(BuildContext context) => KerangkaPeran(
+  Widget build(BuildContext context) {
+    if (_modeApi) {
+      if (widget.rute != '/petugas/notifikasi') {
+        return HalamanPenugasanPetugasApi(
+          akun: widget.akun,
+          rute: widget.rute,
+        );
+      }
+      return KerangkaPeran(
+        peran: PeranAkun.petugas,
+        ruteAktif: widget.rute,
+        menu: const {
+          '/': 'Dashboard',
+          '/petugas/jadwal': 'Jadwal Pengangkutan',
+          '/petugas/ketersediaan': 'Ketersediaan Saya',
+          '/petugas/notifikasi': 'Notifikasi',
+        },
+        child: KontenWarga(
+          children: [
+            JudulHalamanWarga(
+              judul: 'Notifikasi Penugasan',
+              deskripsi:
+                  'Halo, ${widget.akun.nama}. Sesi akun Petugas terhubung ke server API.',
+            ),
+            KeadaanGlow(
+              judul: 'Notifikasi Petugas API berada di tahap lanjutan',
+              pesan:
+                  'Notifikasi dan ketersediaan Petugas API akan ditambahkan pada tahap berikutnya. '
+                  'Buka Jadwal Pengangkutan untuk melihat daftar penugasan Anda.',
+              icon: Icons.notifications_none,
+              aksi: FilledButton.icon(
+                onPressed: () =>
+                    Navigator.pushNamed<void>(context, '/petugas/jadwal'),
+                icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                label: const Text('Buka Jadwal Pengangkutan'),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return KerangkaPeran(
     peran: PeranAkun.petugas,
     ruteAktif: widget.rute,
     menu: const {'/': 'Dashboard'},
@@ -1728,6 +1776,7 @@ class _DashboardPetugasState extends State<DashboardPetugas> {
       },
     ),
   );
+  }
 
   Widget _kartuTugas(
     BuildContext context,

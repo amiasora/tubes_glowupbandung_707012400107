@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Unduh aplikasi Android resmi Glow Up Bandung (APK) untuk pelaporan sampah, verifikasi Admin, penjadwalan tim, dan pemantauan bukti pengangkutan di wilayah Bandung Raya." />
+  <meta name="theme-color" content="#002DBA" />
+  <title>Glow Up Bandung — Unduh Aplikasi Android Resmi</title>
+  <link rel="icon" type="image/png" href="assets/glow_up_bandung_logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#beranda" class="brand" aria-label="Glow Up Bandung">
+        <span class="brand-logo-wrap">
+          <img src="assets/glow_up_bandung_logo.png" alt="Logo Glow Up Bandung" width="36" height="36" />
+        </span>
+        <span class="brand-text">
+          <strong>Glow Up Bandung</strong>
+          <small>Pelaporan Sampah Bandung Raya</small>
+        </span>
+      </a>
+
+      <nav class="nav-links" aria-label="Navigasi utama">
+        <a href="#fitur">Fitur</a>
+        <a href="#pratinjau">Tampilan Asli</a>
+        <a href="#cara-pasang">Cara Pasang</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <button
+          id="theme-toggle"
+          class="icon-btn"
+          type="button"
+          aria-label="Ganti mode terang atau gelap"
+          title="Ganti tema"
+        >
+          <span class="theme-icon" aria-hidden="true">🌙</span>
+        </button>
+        <a
+          class="btn btn-primary btn-sm"
+          href="https://gub.sikc.my.id/downloads/glowup-bandung.apk"
+          download="glowup-bandung.apk"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Unduh APK</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="beranda">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            <span>Aplikasi Android Resmi · Wilayah Bandung Raya</span>
+          </div>
+
+          <h1>Laporkan sampah, pantau verifikasi, hingga tuntas diangkut.</h1>
+
+          <p class="hero-lead">
+            Aplikasi Android terpadu untuk <strong>Warga</strong>, <strong>Admin</strong>, <strong>Driver</strong>, dan <strong>Petugas Angkut</strong>. Terhubung langsung ke server produksi Glow Up Bandung secara real-time.
+          </p>
+
+          <div class="hero-cta-row">
+            <a
+              id="btn-download-hero"
+              class="btn btn-primary btn-lg"
+              href="https://gub.sikc.my.id/downloads/glowup-bandung.apk"
+              download="glowup-bandung.apk"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M17.523 15.341a1 1 0 1 1 0-2 1 1 0 0 1 0 2m-11.046 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2M17.9 9.8l1.6-2.77a.4.4 0 0 0-.15-.55.4.4 0 0 0-.54.15l-1.63 2.82A9.97 9.97 0 0 0 12 8.2a9.97 9.97 0 0 0-5.18 1.25L5.19 6.63a.4.4 0 0 0-.54-.15.4.4 0 0 0-.15.55L6.1 9.8C3.57 11.17 1.88 13.71 1.75 16.7h20.5c-.13-2.99-1.82-5.53-4.35-6.9z"/>
+              </svg>
+              <span>Unduh Aplikasi Android</span>
+            </a>
+
+            <a class="btn btn-outline btn-lg" href="#cara-pasang">
+              Cara Pasang APK
+            </a>
+          </div>
+
+          <div class="apk-meta-chips" aria-label="Spesifikasi berkas APK">
+            <span class="meta-chip"><strong>Versi</strong> v1.0.0 (Build 1)</span>
+            <span class="meta-chip"><strong>Ukuran</strong> 69,6 MB</span>
+            <span class="meta-chip"><strong>Minimal</strong> Android 7.0+ (API 24)</span>
+            <span class="meta-chip"><strong>Signing</strong> Release v2</span>
+          </div>
+
+          <div class="qr-card">
+            <div class="qr-box">
+              <img
+                src="assets/qr-glowup-bandung-apk.svg"
+                alt="QR Code tautan unduhan glowup-bandung.apk"
+                width="108"
+                height="108"
+              />
+            </div>
+            <div class="qr-info">
+              <div class="qr-title">Pindai QR dari HP Android Anda</div>
+              <p class="qr-desc">
+                Arahkan kamera HP ke kode QR ini untuk langsung membuka dan mengunduh <code>glowup-bandung.apk</code> tanpa mengetik alamat.
+              </p>
+              <div class="qr-actions">
+                <button id="copy-apk-link" class="link-btn" type="button">
+                  Salin tautan APK
+                </button>
+                <span id="copy-status" class="copy-status" role="status" aria-live="polite"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="phone-stage">
+            <div class="phone-glow" aria-hidden="true"></div>
+            <div class="phone-frame" role="region" aria-label="Pratinjau aplikasi Android Glow Up Bandung">
+              <div class="phone-notch" aria-hidden="true"></div>
+              <div class="phone-screen">
+                <img
+                  id="hero-phone-img"
+                  src="assets/screen-android-login.png"
+                  alt="Layar Masuk aplikasi Android Glow Up Bandung"
+                />
+              </div>
+            </div>
+            <div class="phone-caption-card">
+              <strong id="hero-phone-title">Masuk Aplikasi Android</strong>
+              <span id="hero-phone-desc">Masuk cepat dengan akun Warga, Admin, Driver, atau Petugas Angkut Glow Up Bandung.</span>
+            </div>
+            <div class="phone-tabs" role="tablist" aria-label="Pilih layar pratinjau aplikasi">
+              <button
+                class="phone-tab is-active"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                data-img="assets/screen-android-login.png"
+                data-title="Masuk Aplikasi Android"
+                data-desc="Masuk cepat dengan akun Warga, Admin, Driver, atau Petugas Angkut Glow Up Bandung."
+              >
+                Masuk
+              </button>
+              <button
+                class="phone-tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                data-img="assets/screen-warga-lapor.png"
+                data-title="Pelaporan Sampah Warga"
+                data-desc="Pilih jenis sampah, isi lokasi & 3 foto bukti langsung dari kamera atau galeri."
+              >
+                Warga
+              </button>
+              <button
+                class="phone-tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                data-img="assets/screen-petugas-ketersediaan.png"
+                data-title="Ketersediaan Mingguan Petugas"
+                data-desc="Driver dan Petugas Angkut mengatur jam kerja Senin–Minggu (WIB) secara mandiri."
+              >
+                Petugas
+              </button>
+              <button
+                class="phone-tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                data-img="assets/screen-admin-jadwal.png"
+                data-title="Penjadwalan Tim Admin"
+                data-desc="Validasi otomatis komposisi 1 Driver + Petugas Angkut dan ketersediaan slot WIB."
+              >
+                Admin
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RINGKASAN FITUR PER ROLE -->
+    <section id="fitur" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Ekosistem Terpadu</span>
+          <h2>Satu aplikasi untuk seluruh alur penanganan sampah</h2>
+          <p>
+            Dirancang khusus untuk kebutuhan operasional lapangan di Kota Bandung, Kabupaten Bandung, dan Kabupaten Bandung Barat.
+          </p>
+        </div>
+
+        <div class="roles-grid">
+          <article class="role-card">
+            <div class="role-badge role-warga">Warga</div>
+            <h3>Laporkan cepat, pantau hingga tuntas</h3>
+            <ul class="feature-list">
+              <li>Buat laporan dengan 3 foto bukti, deteksi foto identik, dan pin lokasi peta.</li>
+              <li>Balas permintaan klarifikasi alamat atau foto tambahan langsung di detail laporan.</li>
+              <li>Pantau notifikasi status terbaru dan lihat bukti <strong>Foto After</strong> setelah tuntas.</li>
+            </ul>
+          </article>
+
+          <article class="role-card">
+            <div class="role-badge role-admin">Admin</div>
+            <h3>Verifikasi presisi &amp; penjadwalan cerdas</h3>
+            <ul class="feature-list">
+              <li>Kelola antrean <em>Laporan Baru</em>, <em>Balasan Klarifikasi</em>, dan <em>Tinjauan Foto After</em>.</li>
+              <li>Periksa kecocokan lokasi foto berbasis analisis visual dan geocoding.</li>
+              <li>Susun tim penjemputan (1 Driver + min. 1 Petugas Angkut) sesuai slot ketersediaan WIB.</li>
+            </ul>
+          </article>
+
+          <article class="role-card">
+            <div class="role-badge role-petugas">Petugas</div>
+            <h3>Jadwal jelas, bukti lapangan terverifikasi</h3>
+            <ul class="feature-list">
+              <li>Atur pola ketersediaan mingguan Senin–Minggu (WIB) untuk Driver dan Petugas Angkut.</li>
+              <li>Lihat tugas aktif, lokasi penugasan, serta peran <strong>Koordinator</strong> atau <strong>Anggota</strong>.</li>
+              <li>Ambil <strong>Foto After</strong> langsung lewat kamera dengan koordinat GPS dan stempel waktu.</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- GALERI SCREENSHOT ASLI -->
+    <section id="pratinjau" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Tampilan Asli Aplikasi</span>
+          <h2>Pratinjau antarmuka Glow Up Bandung</h2>
+          <p>
+            Cuplikan layar asli dari aplikasi Glow Up Bandung yang siap dijalankan di perangkat Android, lengkap dengan dukungan Mode Terang dan Mode Gelap.
+          </p>
+        </div>
+
+        <div class="gallery-grid">
+          <figure class="shot-card">
+            <div class="shot-frame">
+              <img src="assets/screen-android-login.png" alt="Screenshot layar Masuk APK Android Glow Up Bandung" loading="lazy" />
+            </div>
+            <figcaption>
+              <strong>Masuk &amp; Persistensi Sesi</strong>
+              <span>Autentikasi REST API produksi dengan pemulihan sesi otomatis di perangkat.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <div class="shot-frame">
+              <img src="assets/screen-warga-lapor.png" alt="Screenshot form Buat Laporan Warga Glow Up Bandung" loading="lazy" />
+            </div>
+            <figcaption>
+              <strong>Buat Laporan Warga</strong>
+              <span>Pilihan 11 jenis sampah, deskripsi, pin wilayah Bandung Raya, dan 3 bukti foto.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <div class="shot-frame">
+              <img src="assets/screen-petugas-ketersediaan.png" alt="Screenshot Ketersediaan Mingguan Petugas Glow Up Bandung" loading="lazy" />
+            </div>
+            <figcaption>
+              <strong>Ketersediaan Mingguan</strong>
+              <span>Pola jam kerja Senin–Minggu (WIB) terpisah untuk Driver dan Petugas Angkut.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <div class="shot-frame">
+              <img src="assets/screen-admin-jadwal.png" alt="Screenshot Penjadwalan Tim Admin Glow Up Bandung" loading="lazy" />
+            </div>
+            <figcaption>
+              <strong>Penjadwalan Tim Admin</strong>
+              <span>Evaluasi kandidat real-time berdasarkan jam kerja mingguan dan bentrok jadwal.</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANDUAN INSTALASI -->
+    <section id="cara-pasang" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">Panduan Singkat</span>
+          <h2>Pasang di HP Android dalam 4 langkah mudah</h2>
+          <p>
+            Aplikasi didistribusikan langsung dalam format APK resmi agar dapat dipasang pada perangkat Android 7.0 ke atas.
+          </p>
+        </div>
+
+        <ol class="steps-grid">
+          <li class="step-card">
+            <span class="step-num">1</span>
+            <h3>Unduh berkas APK</h3>
+            <p>Ketuk tombol <strong>Unduh Aplikasi Android</strong> di halaman ini atau pindai QR code dari kamera HP Anda.</p>
+          </li>
+          <li class="step-card">
+            <span class="step-num">2</span>
+            <h3>Buka glowup-bandung.apk</h3>
+            <p>Setelah unduhan 69,6 MB selesai, ketuk notifikasi unduhan atau buka melalui aplikasi <em>Files</em>.</p>
+          </li>
+          <li class="step-card">
+            <span class="step-num">3</span>
+            <h3>Izinkan sumber instalasi</h3>
+            <p>Aktifkan <em>Izinkan dari sumber ini</em> jika diminta Android, lalu pilih <em>Tetap instal</em> apabila Play Protect muncul.</p>
+          </li>
+          <li class="step-card">
+            <span class="step-num">4</span>
+            <h3>Masuk &amp; izinkan sensor</h3>
+            <p>Masuk memakai akun Warga, Admin, atau Petugas, lalu izinkan akses <strong>Kamera</strong> dan <strong>Lokasi</strong>.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- BANNER UNDUH FINAL -->
+    <section class="section download-cta-section">
+      <div class="container">
+        <div class="download-banner">
+          <div class="download-banner-copy">
+            <span class="banner-pill">Rilis Resmi v1.0.0 · Build 1</span>
+            <h2>Mulai gunakan Glow Up Bandung di HP Android Anda</h2>
+            <p>
+              Seluruh data laporan, verifikasi, penjadwalan, dan notifikasi tersinkronisasi langsung dengan server produksi <code>https://gub.sikc.my.id</code>.
+            </p>
+            <div class="banner-actions">
+              <a
+                class="btn btn-white btn-lg"
+                href="https://gub.sikc.my.id/downloads/glowup-bandung.apk"
+                download="glowup-bandung.apk"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>Unduh Aplikasi Android (69,6 MB)</span>
+              </a>
+            </div>
+            <details class="apk-verify-details">
+              <summary>Informasi verifikasi berkas APK (Package ID &amp; SHA-256)</summary>
+              <div class="verify-grid">
+                <div><strong>Package ID:</strong> <code>id.my.sikc.glowupbandung</code></div>
+                <div><strong>Ukuran pasti:</strong> <code>72.938.733 byte (69,6 MB)</code></div>
+                <div><strong>Kompatibilitas:</strong> <code>Android 7.0+ (minSdk 24 · targetSdk 36)</code></div>
+                <div><strong>SHA-256:</strong> <code class="hash-code">967BB5C2C9DB8E1F468614A249B110DED513143647253382A4C2D49D57D5D5A4</code></div>
+              </div>
+            </details>
+          </div>
+
+          <div class="download-banner-qr">
+            <img
+              src="assets/qr-glowup-bandung-apk.svg"
+              alt="QR Code unduhan APK Glow Up Bandung"
+              width="148"
+              height="148"
+            />
+            <span>Pindai untuk mengunduh APK</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <div class="footer-title-row">
+          <img src="assets/glow_up_bandung_logo.png" alt="" width="28" height="28" />
+          <strong>Glow Up Bandung</strong>
+        </div>
+        <p>
+          Aplikasi Pelaporan &amp; Pengelolaan Sampah Wilayah Bandung Raya · Proyek Pengembangan Perangkat Bergerak Lanjut (PPBL — SIKC).
+        </p>
+      </div>
+
+      <div class="footer-links">
+        <a href="https://gub.sikc.my.id/downloads/glowup-bandung.apk" download="glowup-bandung.apk">
+          Unduh APK (v1.0.0)
+        </a>
+        <a href="/app/" class="backup-web-link">
+          Akses Versi Web (Cadangan)
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

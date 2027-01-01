@@ -8,6 +8,16 @@ enum PeranAkun {
 
   const PeranAkun(this.label);
   final String label;
+
+  static PeranAkun? dariServer(Object? nilai) {
+    final teks = nilai?.toString().trim().toLowerCase();
+    return switch (teks) {
+      'warga' => PeranAkun.warga,
+      'admin' => PeranAkun.admin,
+      'petugas' => PeranAkun.petugas,
+      _ => null,
+    };
+  }
 }
 
 class AkunAktif {
@@ -15,11 +25,35 @@ class AkunAktif {
     required this.id,
     required this.nama,
     required this.peran,
+    this.email,
+    this.token,
   });
+
+  factory AkunAktif.dariApi({
+    required int id,
+    required String nama,
+    required String email,
+    required PeranAkun peran,
+    required String token,
+  }) => AkunAktif._(
+    id: id,
+    nama: nama,
+    email: email,
+    peran: peran,
+    token: token,
+  );
 
   final int id;
   final String nama;
   final PeranAkun peran;
+  final String? email;
+  final String? token;
+
+  bool get modeApi => token != null && token!.isNotEmpty;
+
+  @override
+  String toString() =>
+      'AkunAktif(id: $id, nama: $nama, peran: ${peran.name}, modeApi: $modeApi)';
 }
 
 class SesiAkun {

@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../cubit/auth_cubit.dart';
 import '../cubit/buat_laporan_cubit.dart';
+import '../db/database_helper.dart';
 import '../models/foto_laporan.dart';
+import '../models/laporan_sampah.dart';
 import '../models/titik_laporan.dart';
+import '../services/gub_api_service.dart';
 import '../services/layanan_kamera.dart';
 import '../widgets/kerangka_warga.dart';
 import '../widgets/stempel_foto.dart';
@@ -36,9 +40,16 @@ class BuatLaporan extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    GubApiService? apiService;
+    try {
+      apiService = context.read<AuthCubit>().apiService;
+    } catch (_) {
+      apiService = null;
+    }
     return BlocProvider(
       create: (_) =>
-          (pabrikCubit?.call(idWarga) ?? BuatLaporanCubit(idWarga: idWarga))
+          (pabrikCubit?.call(idWarga) ??
+                BuatLaporanCubit(idWarga: idWarga, apiService: apiService))
             ..muatReferensi(),
       child: _FormBuatLaporan(pembukaKamera: pembukaKamera ?? _bukaKameraBawaan),
     );
@@ -127,6 +138,9 @@ class _FormBuatLaporanState extends State<_FormBuatLaporan> {
     return BlocConsumer<BuatLaporanCubit, BuatLaporanState>(
       listener: (context, state) {
         if (state.hasilSimpan != null) _pernahMenyimpan = true;
+        if (state.sesiDitolak) {
+          tanganiSesiBerakhir(context, pesan: state.pesanError);
+        }
       },
       builder: (context, state) {
         final cubit = context.read<BuatLaporanCubit>();
@@ -179,6 +193,11 @@ class _FormBuatLaporanState extends State<_FormBuatLaporan> {
         state.idKategori != null &&
         state.jenisDipilih.isNotEmpty &&
         state.deskripsiLaporan.trim().runes.length >= 10;
+    final pilihJenisLain = state.daftarJenisSampah.any(
+      (item) =>
+          item.namaJenis == DatabaseHelper.namaJenisSampahLain &&
+          state.jenisDipilih.contains(item.idJenis),
+    );
     return [
       JudulHalamanWarga(
         judul: 'Buat Laporan',
@@ -187,6 +206,13 @@ class _FormBuatLaporanState extends State<_FormBuatLaporan> {
             : 'Pelapor · ${state.namaWarga}',
       ),
       if (state.memuatReferensi) const LinearProgressIndicator(),
+      if (state.fieldErrors.isNotEmpty) ...[
+        _RingkasanGalatServer(
+          pesanUtama: state.pesanError,
+          fieldErrors: state.fieldErrors,
+        ),
+        const SizedBox(height: 12),
+      ],
       _Kelengkapan(
         lokasiSiap: lokasi != null,
         detailSiap: detailLengkap,
@@ -366,6 +392,42 @@ class _FormBuatLaporanState extends State<_FormBuatLaporan> {
                     )
                     .toList(),
               ),
+              if (pilihJenisLain)
+                DecoratedBox(
+                  key: const ValueKey('petunjuk-jenis-lain'),
+                  decoration: BoxDecoration(
+                    color: tema.colorScheme.secondaryContainer.withValues(
+                      alpha: 0.7,
+                    ),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 8,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 18,
+                          color: tema.colorScheme.onSecondaryContainer,
+                        ),
+                        Expanded(
+                          child: Text(
+                            'Anda memilih Jenis lain. Sebutkan jenis sampah '
+                            'tersebut pada kolom Deskripsi laporan di bawah.',
+                            style: tema.textTheme.bodySmall?.copyWith(
+                              color: tema.colorScheme.onSecondaryContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               if (_mencobaKirim && state.jenisDipilih.isEmpty)
                 Text(
                   'Pilih sedikitnya satu jenis sampah.',
@@ -380,8 +442,14 @@ class _FormBuatLaporanState extends State<_FormBuatLaporan> {
             maxLines: 8,
             decoration: InputDecoration(
               labelText: 'Deskripsi laporan',
-              hintText: 'Jelaskan kondisi dan dampak sampah yang ditemukan.',
-              helperText: 'Wajib diisi, 10–2.000 karakter.',
+              hintText: pilihJenisLain
+                  ? 'Sebutkan jenis sampah lainnya serta kondisi dan dampak '
+                      'sampah yang ditemukan.'
+                  : 'Jelaskan kondisi dan dampak sampah yang ditemukan.',
+              helperText: pilihJenisLain
+                  ? 'Wajib diisi, 10–2.000 karakter. Sertakan jenis sampah '
+                      'lainnya di kolom ini.'
+                  : 'Wajib diisi, 10–2.000 karakter.',
               counterText: '${state.deskripsiLaporan.trim().runes.length}/2000',
               border: const OutlineInputBorder(),
             ),
@@ -445,6 +513,9 @@ class _FormBuatLaporanState extends State<_FormBuatLaporan> {
   Widget _tampilanBerhasil(BuatLaporanState state) {
     final laporan = state.hasilSimpan!;
     final tema = Theme.of(context);
+    final jenisTerpilih = state.daftarJenisSampah
+        .where((item) => state.jenisDipilih.contains(item.idJenis))
+        .toList(growable: false);
     return KontenWarga(
       maxLebar: 760,
       children: [
@@ -474,13 +545,42 @@ class _FormBuatLaporanState extends State<_FormBuatLaporan> {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  LabelGlow(laporan.statusPenanganan.nilaiDatabase),
-                  const LabelGlow('Menunggu verifikasi'),
+                  if (state.modeApi)
+                    LabelGlow(
+                      laporan.statusPenanganan == StatusPenanganan.baru
+                          ? 'Menunggu verifikasi'
+                          : laporan.statusPenanganan.nilaiDatabase,
+                    )
+                  else ...[
+                    LabelGlow(laporan.statusPenanganan.nilaiDatabase),
+                    const LabelGlow('Menunggu verifikasi'),
+                  ],
+                  if (laporan.namaKategoriSaatKirim case final kategori?
+                      when kategori.trim().isNotEmpty)
+                    LabelGlow(kategori, icon: Icons.category_outlined),
                 ],
               ),
-              const Text(
-                'Laporan menunggu peninjauan admin. Bukti pengiriman tersedia '
-                'di Notifikasi.',
+              if (jenisTerpilih.isNotEmpty)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    Text('Jenis sampah dipilih', style: tema.textTheme.bodySmall),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final item in jenisTerpilih)
+                          LabelGlow(item.namaJenis),
+                      ],
+                    ),
+                  ],
+                ),
+              Text(
+                state.modeApi
+                    ? 'Laporan telah diterima server dan menunggu peninjauan admin.'
+                    : 'Laporan menunggu peninjauan admin. Bukti pengiriman tersedia '
+                          'di Notifikasi.',
               ),
             ],
           ),
@@ -494,8 +594,10 @@ class _FormBuatLaporanState extends State<_FormBuatLaporan> {
               onPressed: () => Navigator.pushNamed<Object?>(
                 context,
                 '/detail-laporan',
-                arguments: <String, int>{
-                  'idLaporan': laporan.idLaporan!,
+                arguments: <String, Object?>{
+                  if (laporan.idLaporan != null) 'idLaporan': laporan.idLaporan,
+                  if (laporan.kodeLaporan != null)
+                    'kodeLaporan': laporan.kodeLaporan,
                   'idWarga': state.idWarga,
                 },
               ),
@@ -512,6 +614,66 @@ class _FormBuatLaporanState extends State<_FormBuatLaporan> {
           ],
         ),
       ],
+    );
+  }
+}
+
+class _RingkasanGalatServer extends StatelessWidget {
+  const _RingkasanGalatServer({
+    required this.pesanUtama,
+    required this.fieldErrors,
+  });
+
+  final String? pesanUtama;
+  final Map<String, List<String>> fieldErrors;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final skema = tema.colorScheme;
+    final daftarPesan = <String>[];
+    for (final entry in fieldErrors.entries) {
+      for (final msg in entry.value) {
+        if (!daftarPesan.contains(msg)) daftarPesan.add(msg);
+      }
+    }
+    return DecoratedBox(
+      key: const ValueKey('panel-galat-422'),
+      decoration: BoxDecoration(
+        color: skema.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                Icon(Icons.error_outline, color: skema.onErrorContainer),
+                Expanded(
+                  child: Text(
+                    pesanUtama ?? 'Periksa kembali data yang ditolak server:',
+                    style: tema.textTheme.titleSmall?.copyWith(
+                      color: skema.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            for (final pesan in daftarPesan)
+              Text(
+                '• $pesan',
+                style: tema.textTheme.bodySmall?.copyWith(
+                  color: skema.onErrorContainer,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

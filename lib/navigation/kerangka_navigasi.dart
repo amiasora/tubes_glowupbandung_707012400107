@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../cubit/auth_cubit.dart';
 import '../pages/beranda.dart';
 import '../pages/dashboard_operasional.dart';
 import '../pages/login.dart';
@@ -10,7 +12,24 @@ class KerangkaNavigasi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final akun = SesiAkun.aktif;
+    AuthCubit? authCubit;
+    try {
+      authCubit = context.read<AuthCubit>();
+    } catch (_) {
+      authCubit = null;
+    }
+
+    if (authCubit == null) {
+      return _halamanUntukAkun(SesiAkun.aktif);
+    }
+
+    return BlocBuilder<AuthCubit, AuthState>(
+      bloc: authCubit,
+      builder: (context, state) => _halamanUntukAkun(state.akun ?? SesiAkun.aktif),
+    );
+  }
+
+  Widget _halamanUntukAkun(AkunAktif? akun) {
     if (akun == null) return const HalamanLogin();
 
     return switch (akun.peran) {

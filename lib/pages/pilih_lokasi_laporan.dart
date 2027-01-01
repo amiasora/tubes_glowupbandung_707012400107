@@ -14,6 +14,7 @@ import '../services/pemuat_google_maps.dart';
 import '../widgets/kerangka_warga.dart';
 
 const _pusatBandung = LatLng(-6.917474, 107.609810);
+const _titikAlternatifCoblong = LatLng(-6.890123, 107.613456);
 
 /// Pengendali kamera bersama untuk [PetaLaporan] berbasis Google Maps.
 class PengendaliPetaLaporan {
@@ -295,6 +296,7 @@ class _PilihLokasiLaporanState extends State<PilihLokasiLaporan> {
         longitude: titik.longitude,
         kecamatan: detail.kecamatan,
         alamatPeta: detail.alamat,
+        kabupatenKota: detail.kabupatenKota,
         metodeLokasi: _metode,
       ),
     );
@@ -689,11 +691,33 @@ class _PetaLaporanState extends State<PetaLaporan> {
                     ),
                     textAlign: TextAlign.center,
                   ),
-                  OutlinedButton.icon(
-                    key: const ValueKey('muat-ulang-peta'),
-                    onPressed: () => _siapkanPeta(paksaUlang: true),
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('Coba muat peta'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      if (widget.onTap != null) ...[
+                        FilledButton.tonalIcon(
+                          key: const ValueKey('pilih-titik-fallback-bandung'),
+                          onPressed: () => widget.onTap!(_pusatBandung),
+                          icon: const Icon(Icons.place_outlined, size: 18),
+                          label: const Text('Gunakan titik Kota Bandung'),
+                        ),
+                        OutlinedButton.icon(
+                          key: const ValueKey('pilih-titik-fallback-coblong'),
+                          onPressed: () =>
+                              widget.onTap!(_titikAlternatifCoblong),
+                          icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
+                          label: const Text('Gunakan titik Coblong'),
+                        ),
+                      ],
+                      OutlinedButton.icon(
+                        key: const ValueKey('muat-ulang-peta'),
+                        onPressed: () => _siapkanPeta(paksaUlang: true),
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: const Text('Coba muat peta'),
+                      ),
+                    ],
                   ),
                 ],
               ),

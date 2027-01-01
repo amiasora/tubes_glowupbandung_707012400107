@@ -3,6 +3,8 @@ enum MetodeLokasi { perangkat, peta }
 enum StatusPenanganan {
   baru('Baru'),
   diterima('Diterima'),
+  dijadwalkan('Dijadwalkan'),
+  sedangDitangani('Sedang ditangani'),
   diproses('Diproses'),
   menungguKlarifikasi('Menunggu klarifikasi'),
   ditutupSebagaiDuplikat('Ditutup sebagai duplikat'),

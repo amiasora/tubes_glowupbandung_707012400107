@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kDebugMode, kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:latlong2/latlong.dart';
 import 'package:path/path.dart' as p;
@@ -25,7 +26,29 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const String _namaDatabase = 'glowup_bandung.db';
-  static const int _versiDatabase = 13;
+  static const int _versiDatabase = 14;
+  static bool _diagnostikSkemaDicetak = false;
+
+  static const String namaJenisSampahLain = 'Jenis lain';
+
+  static const List<String> daftarJenisSampahAktifStandar = <String>[
+    'Sisa makanan',
+    'Daun, ranting, dan kayu',
+    'Kertas dan kardus',
+    'Plastik',
+    'Logam',
+    'Kaca',
+    'Kain dan tekstil',
+    'Karet dan kulit',
+    'Sampah berbahaya rumah tangga (B3)',
+    'Residu',
+    namaJenisSampahLain,
+  ];
+
+  static const List<String> _jenisSampahLamaDinonaktifkan = <String>[
+    'Organik',
+    'Kertas',
+  ];
 
   Future<Database>? _koneksi;
 
@@ -43,6 +66,16 @@ class DatabaseHelper {
     }
   }
 
+  @visibleForTesting
+  Future<void> tutupKoneksiUji() async {
+    final koneksi = _koneksi;
+    _koneksi = null;
+    if (koneksi != null) {
+      final db = await koneksi;
+      await db.close();
+    }
+  }
+
   Future<Database> _bukaDatabase() async {
     final lokasi = kIsWeb
         ? _namaDatabase
@@ -51,7 +84,7 @@ class DatabaseHelper {
             _namaDatabase,
           );
 
-    return openDatabase(
+    final db = await openDatabase(
       lokasi,
       version: _versiDatabase,
       onConfigure: (db) async {
@@ -77,6 +110,7 @@ class DatabaseHelper {
         await _buatTabelVersi11(db);
         await _buatTabelVersi12(db);
         await _buatTabelVersi13(db);
+        await _migrasiJenisSampahVersi14(db);
       },
       onUpgrade: (db, versiLama, versiBaru) async {
         if (versiLama < 2 && versiBaru >= 2) {
@@ -126,8 +160,204 @@ class DatabaseHelper {
         if (versiLama < 13 && versiBaru >= 13) {
           await _buatTabelVersi13(db);
         }
+
+        if (versiLama < 14 && versiBaru >= 14) {
+          await _migrasiJenisSampahVersi14(db);
+        }
       },
     );
+
+    if (kDebugMode && !_diagnostikSkemaDicetak) {
+      _diagnostikSkemaDicetak = true;
+      await _cetakDiagnostikSkemaDebug(db);
+    }
+
+    return db;
+  }
+
+  /// Diagnostik sementara khusus mode debug (hanya baca / read-only) pada
+  /// koneksi SQLite aktif untuk pencocokan skema terhadap ERD.
+  /// Tidak membuat DB baru, tidak mereset data, tidak menjalankan migrasi
+  /// manual, dan tidak membaca baris data laporan warga.
+  Future<void> _cetakDiagnostikSkemaDebug(Database db) async {
+    if (!kDebugMode) return;
+    try {
+      debugPrint('================ [DIAG-ERD MULAI] ================');
+      debugPrint(
+        '[DIAG-ERD] Platform: ${kIsWeb ? 'Flutter Web (sqflite_common_ffi_web)' : 'Native/VM'} | Path koneksi: ${db.path}',
+      );
+
+      final dbList = await db.rawQuery('PRAGMA database_list');
+      final userVersion = await db.rawQuery('PRAGMA user_version');
+      debugPrint('--- [1/4] PRAGMA database_list & user_version ---');
+      debugPrint('PRAGMA database_list: $dbList');
+      debugPrint('PRAGMA user_version: $userVersion');
+
+      final masterRows = await db.rawQuery(
+        "SELECT type, name, tbl_name, sql FROM sqlite_master "
+        "WHERE type IN ('table', 'index') ORDER BY type, name",
+      );
+
+      final tabelMaster = masterRows
+          .where((r) => r['type'] == 'table')
+          .toList(growable: false);
+      final indeksMaster = masterRows
+          .where((r) => r['type'] == 'index')
+          .toList(growable: false);
+
+      debugPrint(
+        '--- [2/4] sqlite_master: TABEL (${tabelMaster.length} objek) ---',
+      );
+      for (final row in tabelMaster) {
+        final sqlRingkas = (row['sql'] as String?)
+            ?.replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        debugPrint('[TABLE] name=${row['name']} | sql=$sqlRingkas');
+      }
+
+      debugPrint(
+        '--- [3/4] sqlite_master: INDEKS (${indeksMaster.length} objek) ---',
+      );
+      for (final row in indeksMaster) {
+        final sqlRingkas = (row['sql'] as String?)
+            ?.replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        debugPrint(
+          '[INDEX] name=${row['name']} | table=${row['tbl_name']} | sql=$sqlRingkas',
+        );
+      }
+
+      final namaTabelAktual = tabelMaster
+          .map((r) => r['name']?.toString())
+          .whereType<String>()
+          .toSet();
+
+      const targetDiminta = <String>[
+        'laporan',
+        'verifikasi',
+        'riwayat_status',
+        'jadwal',
+        'jadwal_petugas',
+        'pengguna',
+      ];
+      const tabelPeranPengguna = <String>['warga', 'admin', 'petugas'];
+
+      final daftarInspeksi = <String>[];
+      debugPrint('--- [4/4] PRAGMA table_info, foreign_key_list, index_list ---');
+      for (final target in targetDiminta) {
+        if (namaTabelAktual.contains(target)) {
+          daftarInspeksi.add(target);
+          debugPrint('[MAP] "$target" -> DITEMUKAN sebagai tabel "$target"');
+        } else if (target == 'pengguna') {
+          final pengganti = tabelPeranPengguna
+              .where(namaTabelAktual.contains)
+              .toList(growable: false);
+          debugPrint(
+            '[MAP] "pengguna" -> TIDAK ADA tabel tunggal; '
+            'dipecah menjadi tabel peran aktual: $pengganti',
+          );
+          daftarInspeksi.addAll(pengganti);
+        } else {
+          debugPrint('[MAP] "$target" -> TIDAK DITEMUKAN di sqlite_master');
+        }
+      }
+
+      for (final namaTabel in daftarInspeksi) {
+        final aman = namaTabel.replaceAll('"', '""');
+        final tableInfo = await db.rawQuery('PRAGMA table_info("$aman")');
+        final fkList = await db.rawQuery('PRAGMA foreign_key_list("$aman")');
+        final indexList = await db.rawQuery('PRAGMA index_list("$aman")');
+
+        debugPrint('>>> TABEL: $namaTabel <<<');
+        debugPrint('  table_info ($namaTabel) [${tableInfo.length} kolom]:');
+        for (final col in tableInfo) {
+          debugPrint(
+            '    cid=${col['cid']} name=${col['name']} type=${col['type']} '
+            'notnull=${col['notnull']} dflt=${col['dflt_value']} pk=${col['pk']}',
+          );
+        }
+        debugPrint('  foreign_key_list ($namaTabel) [${fkList.length} FK]:');
+        if (fkList.isEmpty) {
+          debugPrint('    (tidak ada foreign key)');
+        } else {
+          for (final fk in fkList) {
+            debugPrint(
+              '    id=${fk['id']} seq=${fk['seq']} from=${fk['from']} -> '
+              '${fk['table']}(${fk['to']}) on_update=${fk['on_update']} on_delete=${fk['on_delete']}',
+            );
+          }
+        }
+        debugPrint('  index_list ($namaTabel) [${indexList.length} indeks]:');
+        if (indexList.isEmpty) {
+          debugPrint('    (tidak ada indeks)');
+        } else {
+          for (final idx in indexList) {
+            debugPrint(
+              '    seq=${idx['seq']} name=${idx['name']} unique=${idx['unique']} '
+              'origin=${idx['origin']} partial=${idx['partial']}',
+            );
+          }
+        }
+      }
+
+      debugPrint('================ [DIAG-ERD SELESAI] ================');
+    } catch (galat) {
+      debugPrint('[DIAG-ERD] Gagal menjalankan diagnostik baca saja: $galat');
+    }
+  }
+
+  // Versi 14: pembaruan pilihan aktif jenis_sampah (11 pilihan standar).
+  // Mempertahankan ID, label, dan relasi laporan_jenis pada laporan lama:
+  // - 'Organik' dan 'Kertas' dinonaktifkan (aktif = 0) tanpa dihapus atau
+  //   dipetakan otomatis ke jenis lain.
+  // - 'Plastik', 'Logam', 'Kaca', dan 'Residu' dipakai kembali dengan ID lama.
+  // - 7 pilihan baru ditambahkan hanya jika belum ada (idempoten, bebas duplikat).
+  Future<void> _migrasiJenisSampahVersi14(Database db) async {
+    for (final namaLama in _jenisSampahLamaDinonaktifkan) {
+      await db.update(
+        'jenis_sampah',
+        {'aktif': 0},
+        where: 'nama_jenis = ?',
+        whereArgs: [namaLama],
+      );
+    }
+
+    for (final namaBaru in daftarJenisSampahAktifStandar) {
+      final ada = await db.query(
+        'jenis_sampah',
+        columns: ['id_jenis'],
+        where: 'nama_jenis = ?',
+        whereArgs: [namaBaru],
+        limit: 1,
+      );
+      if (ada.isNotEmpty) {
+        await db.update(
+          'jenis_sampah',
+          {'aktif': 1},
+          where: 'id_jenis = ?',
+          whereArgs: [ada.single['id_jenis']],
+        );
+      } else {
+        await db.insert(
+          'jenis_sampah',
+          {'nama_jenis': namaBaru, 'aktif': 1},
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+    }
+  }
+
+  static List<JenisSampah> _urutkanJenisSampah(List<JenisSampah> daftar) {
+    final salinan = List<JenisSampah>.of(daftar);
+    salinan.sort((a, b) {
+      final idxA = daftarJenisSampahAktifStandar.indexOf(a.namaJenis);
+      final idxB = daftarJenisSampahAktifStandar.indexOf(b.namaJenis);
+      if (idxA >= 0 && idxB >= 0) return idxA.compareTo(idxB);
+      if (idxA >= 0) return -1;
+      if (idxB >= 0) return 1;
+      return a.namaJenis.compareTo(b.namaJenis);
+    });
+    return salinan;
   }
 
   Future<void> _buatTabelVersi10(
@@ -798,9 +1028,9 @@ class DatabaseHelper {
       ],
     );
 
-    return hasil
-        .map(JenisSampah.fromMap)
-        .toList();
+    return _urutkanJenisSampah(
+      hasil.map(JenisSampah.fromMap).toList(),
+    );
   }
 
   Future<List<Map<String, Object?>>> ambilWargaAktif() async {
@@ -937,12 +1167,12 @@ class DatabaseHelper {
       'jenis_sampah',
       where: 'aktif = ?',
       whereArgs: [1],
-      orderBy: 'nama_jenis ASC',
+      orderBy: 'id_jenis ASC',
     );
 
-    return hasil
-        .map(JenisSampah.fromMap)
-        .toList();
+    return _urutkanJenisSampah(
+      hasil.map(JenisSampah.fromMap).toList(),
+    );
   }
 
   Future<List<NotifikasiLaporan>> ambilNotifikasiWarga(
@@ -1180,9 +1410,9 @@ class DatabaseHelper {
                 ),
               )
               .toList(growable: false),
-          jenis: jenis
-              .map(JenisSampah.fromMap)
-              .toList(growable: false),
+          jenis: _urutkanJenisSampah(
+            jenis.map(JenisSampah.fromMap).toList(),
+          ),
           riwayatStatus: riwayatStatus,
           keputusan: keputusan,
           checklist: checklist,

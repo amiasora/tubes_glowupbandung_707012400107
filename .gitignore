@@ -44,5 +44,24 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Secrets, environment & Android release signing (never commit)
+.env
+.env.*
+!.env.example
+/android/key.properties
+/android/local.maps.properties
+/android/*.jks
+/android/app/*.jks
+*.keystore
+*.jks
+
+# Large release artifacts, deployment ZIPs, review PDFs & local evidence captures
+*.apk
+gub-web-*.zip
+gub-redesign-*.pdf
+bukti_gub/
+gub_redesign_screenshots/
+docs/superpowers/
+
 # Widget Preview related
 .widget_preview/

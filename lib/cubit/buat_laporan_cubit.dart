@@ -8,9 +8,11 @@ import '../models/foto_laporan.dart';
 import '../models/laporan_sampah.dart';
 import '../models/referensi_laporan.dart';
 import '../models/titik_laporan.dart';
+import '../services/gub_api_service.dart';
 import '../services/layanan_foto.dart';
 import '../services/layanan_kamera.dart';
 import '../services/pemeriksaan_foto.dart';
+import '../services/sesi_akun.dart';
 
 const _tetap = Object();
 
@@ -93,11 +95,15 @@ class BuatLaporanState {
     this.memuatReferensi = false,
     this.menyimpan = false,
     this.pesanError,
+    Map<String, List<String>> fieldErrors = const <String, List<String>>{},
+    this.sesiDitolak = false,
+    this.modeApi = false,
     this.hasilSimpan,
   }) : daftarKategori = List<KategoriLaporan>.unmodifiable(daftarKategori),
        daftarJenisSampah = List<JenisSampah>.unmodifiable(daftarJenisSampah),
        jenisDipilih = Set<int>.unmodifiable(jenisDipilih),
-       slotFoto = List<SlotFoto>.unmodifiable(slotFoto);
+       slotFoto = List<SlotFoto>.unmodifiable(slotFoto),
+       fieldErrors = Map<String, List<String>>.unmodifiable(fieldErrors);
 
   final int idWarga;
   final String kunciKirim;
@@ -114,6 +120,9 @@ class BuatLaporanState {
   final bool memuatReferensi;
   final bool menyimpan;
   final String? pesanError;
+  final Map<String, List<String>> fieldErrors;
+  final bool sesiDitolak;
+  final bool modeApi;
   final LaporanSampah? hasilSimpan;
 
   /// Foto yang sudah terisi, berurutan menurut slot.
@@ -217,6 +226,9 @@ class BuatLaporanState {
     bool? memuatReferensi,
     bool? menyimpan,
     Object? pesanError = _tetap,
+    Map<String, List<String>>? fieldErrors,
+    bool? sesiDitolak,
+    bool? modeApi,
     Object? hasilSimpan = _tetap,
   }) {
     return BuatLaporanState(
@@ -239,6 +251,9 @@ class BuatLaporanState {
       pesanError: identical(pesanError, _tetap)
           ? this.pesanError
           : pesanError as String?,
+      fieldErrors: fieldErrors ?? this.fieldErrors,
+      sesiDitolak: sesiDitolak ?? this.sesiDitolak,
+      modeApi: modeApi ?? this.modeApi,
       hasilSimpan: identical(hasilSimpan, _tetap)
           ? this.hasilSimpan
           : hasilSimpan as LaporanSampah?,
@@ -250,16 +265,40 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
   BuatLaporanCubit({
     required int idWarga,
     DatabaseHelper? databaseHelper,
+    GubApiService? apiService,
+    String? tokenApi,
+    String? namaWargaApi,
     LayananFoto? layananFoto,
     LayananPosisiPengambilan? layananPosisi,
     Future<String?> Function(double latitude, double longitude)? cariKeterangan,
     DateTime Function()? sekarang,
   }) : _database = databaseHelper ?? DatabaseHelper.instance,
+       _api = apiService ?? GubApiService.instance,
+       _tokenApiOverride = tokenApi,
+       _namaWargaApiOverride = namaWargaApi,
+       _pakaiModeApi =
+           databaseHelper == null &&
+           ((tokenApi != null && tokenApi.isNotEmpty) ||
+               (SesiAkun.aktif?.modeApi == true)),
        _layananFoto = layananFoto ?? const LayananFoto(),
        _posisi = layananPosisi ?? const LayananPosisiPerangkat(),
        _cariKeterangan = cariKeterangan ?? cariKeteranganLokasiFoto,
        _sekarang = sekarang ?? DateTime.now,
-       super(BuatLaporanState(idWarga: idWarga, kunciKirim: _buatKunciKirim()));
+       super(
+         BuatLaporanState(
+           idWarga: idWarga,
+           kunciKirim: _buatKunciKirim(),
+           namaWarga:
+               namaWargaApi ??
+               ((databaseHelper == null && SesiAkun.aktif?.modeApi == true)
+                   ? (SesiAkun.aktif?.nama ?? '')
+                   : ''),
+           modeApi:
+               databaseHelper == null &&
+               ((tokenApi != null && tokenApi.isNotEmpty) ||
+                   (SesiAkun.aktif?.modeApi == true)),
+         ),
+       );
 
   /// Jeda terlama antara jepretan dan posisi yang dipakai sebagai lokasi foto.
   static const toleransiPosisi = Duration(minutes: 2);
@@ -271,6 +310,10 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
   static const batasMasukanKameraByte = 12 * 1000 * 1000;
 
   final DatabaseHelper _database;
+  final GubApiService _api;
+  final String? _tokenApiOverride;
+  final String? _namaWargaApiOverride;
+  final bool _pakaiModeApi;
   final LayananFoto _layananFoto;
   final LayananPosisiPengambilan _posisi;
   final Future<String?> Function(double latitude, double longitude)
@@ -278,6 +321,16 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
   final DateTime Function() _sekarang;
   Object? _galatTerakhir;
   final _nomorSlot = List<int>.filled(jumlahSlotFoto, 0);
+
+  String? get _tokenAktif => _tokenApiOverride ?? SesiAkun.aktif?.token;
+
+  String get _namaWargaAktif {
+    final override = _namaWargaApiOverride?.trim();
+    if (override != null && override.isNotEmpty) return override;
+    final sesi = SesiAkun.aktif?.nama.trim();
+    if (sesi != null && sesi.isNotEmpty) return sesi;
+    return 'Warga';
+  }
 
   // Dapat diperiksa melalui debugger tanpa menampilkan SQL kepada pengguna.
   Object? get galatTerakhir => _galatTerakhir;
@@ -293,8 +346,15 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
         memuatReferensi: true,
         referensiSiap: false,
         pesanError: null,
+        fieldErrors: const <String, List<String>>{},
+        sesiDitolak: false,
       ),
     );
+
+    if (_pakaiModeApi) {
+      await _muatReferensiApi();
+      return;
+    }
 
     try {
       final kategori = await _database.ambilKategoriAktif();
@@ -349,14 +409,91 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
     }
   }
 
+  Future<void> _muatReferensiApi() async {
+    final token = _tokenAktif;
+    if (token == null || token.isEmpty) {
+      emit(
+        state.copyWith(
+          memuatReferensi: false,
+          referensiSiap: false,
+          sesiDitolak: true,
+          pesanError: 'Sesi telah berakhir. Silakan masuk kembali.',
+        ),
+      );
+      return;
+    }
+
+    try {
+      final ref = await _api.ambilReferensiLaporan(token: token);
+      if (ref.kategori.isEmpty || ref.jenisSampah.isEmpty) {
+        throw StateError('Kategori atau jenis sampah dari server belum tersedia.');
+      }
+      if (isClosed) return;
+
+      final kategoriMasihAda = ref.kategori.any(
+        (item) => item.idKategori == state.idKategori,
+      );
+      final jenisTersedia = ref.jenisSampah.map((item) => item.idJenis).toSet();
+
+      emit(
+        state.copyWith(
+          namaWarga: _namaWargaAktif,
+          daftarKategori: ref.kategori,
+          daftarJenisSampah: ref.jenisSampah,
+          idKategori: kategoriMasihAda ? state.idKategori : null,
+          jenisDipilih: state.jenisDipilih.where(jenisTersedia.contains).toSet(),
+          memuatReferensi: false,
+          referensiSiap: true,
+          pesanError: null,
+          sesiDitolak: false,
+        ),
+      );
+    } on ApiException catch (galat) {
+      if (isClosed) return;
+      _galatTerakhir = galat;
+      emit(
+        state.copyWith(
+          memuatReferensi: false,
+          referensiSiap: false,
+          sesiDitolak: galat.isUnauthenticated,
+          pesanError: galat.message,
+        ),
+      );
+    } catch (galat) {
+      if (isClosed) return;
+      emit(
+        state.copyWith(
+          memuatReferensi: false,
+          referensiSiap: false,
+          pesanError: _pesanGalat(
+            galat,
+            'Data pilihan dari server belum dapat dimuat. Coba muat ulang.',
+          ),
+        ),
+      );
+    }
+  }
+
   void ubahDeskripsi(String nilai) {
     if (isClosed || !_bolehUbah || nilai == state.deskripsiLaporan) return;
-    emit(state.copyWith(deskripsiLaporan: nilai, pesanError: null));
+    emit(
+      state.copyWith(
+        deskripsiLaporan: nilai,
+        pesanError: null,
+        fieldErrors: const <String, List<String>>{},
+      ),
+    );
   }
 
   void ubahDeskripsiLokasi(String nilai) {
     if (isClosed || !_bolehUbah || nilai == state.deskripsiLokasi) return;
-    emit(state.copyWith(deskripsiLokasi: nilai, pesanError: null));
+    emit(
+      state.copyWith(
+        deskripsiLokasi: nilai,
+        pesanError: null,
+        fieldErrors: const <String, List<String>>{},
+      ),
+    );
   }
 
   void pilihKategori(int? idKategori) {
@@ -368,7 +505,13 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
       emit(state.copyWith(pesanError: 'Kategori tidak tersedia.'));
       return;
     }
-    emit(state.copyWith(idKategori: idKategori, pesanError: null));
+    emit(
+      state.copyWith(
+        idKategori: idKategori,
+        pesanError: null,
+        fieldErrors: const <String, List<String>>{},
+      ),
+    );
   }
 
   void ubahJenisSampah(int idJenis, bool dipilih) {
@@ -386,17 +529,35 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
     } else {
       pilihan.remove(idJenis);
     }
-    emit(state.copyWith(jenisDipilih: pilihan, pesanError: null));
+    emit(
+      state.copyWith(
+        jenisDipilih: pilihan,
+        pesanError: null,
+        fieldErrors: const <String, List<String>>{},
+      ),
+    );
   }
 
   void tetapkanLokasi(TitikLaporan lokasi) {
     if (isClosed || !_bolehUbah) return;
-    emit(state.copyWith(lokasi: lokasi, pesanError: null));
+    emit(
+      state.copyWith(
+        lokasi: lokasi,
+        pesanError: null,
+        fieldErrors: const <String, List<String>>{},
+      ),
+    );
   }
 
   void hapusLokasi() {
     if (isClosed || !_bolehUbah) return;
-    emit(state.copyWith(lokasi: null, pesanError: null));
+    emit(
+      state.copyWith(
+        lokasi: null,
+        pesanError: null,
+        fieldErrors: const <String, List<String>>{},
+      ),
+    );
   }
 
   bool _slotValid(int slot) => slot >= 1 && slot <= jumlahSlotFoto;
@@ -456,17 +617,27 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
       final lengkap = PemeriksaanFoto.denganMetadata(foto, metadata);
       if (isClosed || nomor != _nomorSlot[slot - 1]) return;
 
-      _ubahSlot(
-        slot,
-        (lama) => lama.copyWith(
-          foto: lengkap,
-          memproses: false,
-          pesan: null,
-          pesanLokasi: alasan?.pesan,
-          pesanMirip: null,
+      final daftar = List<SlotFoto>.of(state.slotFoto);
+      for (var i = 0; i < daftar.length; i++) {
+        if (i == slot - 1) {
+          daftar[i] = daftar[i].copyWith(
+            foto: lengkap,
+            memproses: false,
+            pesan: null,
+            pesanLokasi: alasan?.pesan,
+            pesanMirip: null,
+          );
+        } else if (state.fieldErrors.isNotEmpty) {
+          daftar[i] = daftar[i].copyWith(pesan: null);
+        }
+      }
+      emit(
+        state.copyWith(
+          slotFoto: daftar,
+          pesanError: null,
+          fieldErrors: const <String, List<String>>{},
         ),
       );
-      emit(state.copyWith(pesanError: null));
       await _periksaKemiripan();
     } catch (galat) {
       if (isClosed || nomor != _nomorSlot[slot - 1]) return;
@@ -541,17 +712,27 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
       MetadataPengambilan.galeri(slot: slot),
     );
     if (isClosed || nomor != _nomorSlot[slot - 1]) return;
-    _ubahSlot(
-      slot,
-      (lama) => lama.copyWith(
-        foto: lengkap,
-        memproses: false,
-        pesan: null,
-        pesanLokasi: null,
-        pesanMirip: null,
+    final daftar = List<SlotFoto>.of(state.slotFoto);
+    for (var i = 0; i < daftar.length; i++) {
+      if (i == slot - 1) {
+        daftar[i] = daftar[i].copyWith(
+          foto: lengkap,
+          memproses: false,
+          pesan: null,
+          pesanLokasi: null,
+          pesanMirip: null,
+        );
+      } else if (state.fieldErrors.isNotEmpty) {
+        daftar[i] = daftar[i].copyWith(pesan: null);
+      }
+    }
+    emit(
+      state.copyWith(
+        slotFoto: daftar,
+        pesanError: null,
+        fieldErrors: const <String, List<String>>{},
       ),
     );
-    emit(state.copyWith(pesanError: null));
     await _periksaKemiripan();
   }
 
@@ -749,7 +930,99 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
     );
 
     _galatTerakhir = null;
-    emit(state.copyWith(menyimpan: true, pesanError: null));
+    final slotBersih = [
+      for (final slot in state.slotFoto) slot.copyWith(pesan: null),
+    ];
+    emit(
+      state.copyWith(
+        slotFoto: slotBersih,
+        menyimpan: true,
+        pesanError: null,
+        fieldErrors: const <String, List<String>>{},
+        sesiDitolak: false,
+      ),
+    );
+
+    if (_pakaiModeApi) {
+      final token = _tokenAktif;
+      if (token == null || token.isEmpty) {
+        emit(
+          state.copyWith(
+            menyimpan: false,
+            sesiDitolak: true,
+            pesanError: 'Sesi telah berakhir. Silakan masuk kembali.',
+          ),
+        );
+        return null;
+      }
+
+      try {
+        final patokan = saatKirim.deskripsiLokasi.trim();
+        final hasil = await _api.kirimLaporanWarga(
+          token: token,
+          idWarga: saatKirim.idWarga,
+          kategoriId: saatKirim.idKategori!,
+          jenisSampahIds: saatKirim.jenisDipilih.toList(growable: false),
+          latitude: titik.latitude,
+          longitude: titik.longitude,
+          deskripsi: saatKirim.deskripsiLaporan.trim(),
+          metodeLokasi: titik.metodeLokasi,
+          waktuKonfirmasiLokasiUtc: titik.dikonfirmasiAtUtc,
+          idempotencyKey: saatKirim.kunciKirim,
+          kecamatan: titik.kecamatan,
+          alamat: titik.alamatPeta,
+          patokan: patokan.isEmpty ? null : patokan,
+          foto: saatKirim.foto,
+        );
+        if (isClosed) return null;
+
+        emit(
+          state.copyWith(
+            menyimpan: false,
+            hasilSimpan: hasil,
+            pesanError: null,
+            fieldErrors: const <String, List<String>>{},
+            sesiDitolak: false,
+          ),
+        );
+        return hasil;
+      } on ApiException catch (galat) {
+        if (isClosed) return null;
+        _galatTerakhir = galat;
+        final slotDiperbarui = List<SlotFoto>.of(state.slotFoto);
+        for (final entry in galat.slotErrors.entries) {
+          final idx = entry.key - 1;
+          if (idx >= 0 && idx < slotDiperbarui.length) {
+            slotDiperbarui[idx] = slotDiperbarui[idx].copyWith(
+              pesan: entry.value,
+            );
+          }
+        }
+        emit(
+          state.copyWith(
+            slotFoto: slotDiperbarui,
+            menyimpan: false,
+            pesanError: galat.message,
+            fieldErrors: galat.fieldErrors,
+            sesiDitolak: galat.isUnauthenticated,
+          ),
+        );
+        return null;
+      } catch (galat) {
+        if (isClosed) return null;
+        emit(
+          state.copyWith(
+            menyimpan: false,
+            pesanError: _pesanGalat(
+              galat,
+              'Laporan belum berhasil dikirim ke server. Isian dan foto tetap '
+              'ada; coba kirim lagi.',
+            ),
+          ),
+        );
+        return null;
+      }
+    }
 
     try {
       final hasil = await _database.tambahLaporan(
@@ -793,6 +1066,7 @@ class BuatLaporanCubit extends Cubit<BuatLaporanState> {
         daftarKategori: state.daftarKategori,
         daftarJenisSampah: state.daftarJenisSampah,
         referensiSiap: state.referensiSiap,
+        modeApi: state.modeApi,
         kunciKirim: _buatKunciKirim(),
       ),
     );

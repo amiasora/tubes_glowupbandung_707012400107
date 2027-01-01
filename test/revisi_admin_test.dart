@@ -141,16 +141,19 @@ void main() {
             kunciKirim: kunci,
           );
 
+      final idJenisAktif =
+          (await database.ambilJenisSampahAktif()).first.idJenis;
+
       Future<LaporanSampah> simpan(String kunci) => database.tambahLaporan(
         baru(kunci),
-        idJenisSampah: [1],
+        idJenisSampah: [idJenisAktif],
         foto: contohFoto,
       );
 
       await expectLater(
         database.tambahLaporan(
           baru('salah-kecamatan', kecamatan: 'Andir'),
-          idJenisSampah: [1],
+          idJenisSampah: [idJenisAktif],
           foto: contohFoto,
         ),
         throwsFormatException,
@@ -159,7 +162,7 @@ void main() {
       await expectLater(
         database.tambahLaporan(
           baru('duplikat-foto'),
-          idJenisSampah: [1],
+          idJenisSampah: [idJenisAktif],
           foto: [foto(1), foto(2), foto(1)],
         ),
         throwsFormatException,
@@ -437,6 +440,8 @@ void main() {
       // juga dapat dijalankan langsung menggunakan --plain-name.
       await tester.runAsync(() async {
         final kategori = await database.ambilKategoriAktif();
+        final idJenisAktif =
+            (await database.ambilJenisSampahAktif()).first.idJenis;
 
         expect(kategori, isNotEmpty);
 
@@ -459,7 +464,7 @@ void main() {
             lokasiDikonfirmasiAtUtc: sekarang,
             kunciKirim: 'ui-masuk-${ukuran.width.toInt()}',
           ),
-          idJenisSampah: [1],
+          idJenisSampah: [idJenisAktif],
           foto: [foto(10), foto(20), foto(30)],
         );
       });

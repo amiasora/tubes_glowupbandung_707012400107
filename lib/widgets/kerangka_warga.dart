@@ -1,12 +1,57 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../cubit/admin_jadwal_cubit.dart';
+import '../cubit/admin_laporan_cubit.dart';
+import '../cubit/auth_cubit.dart';
+import '../cubit/petugas_ketersediaan_cubit.dart';
+import '../cubit/petugas_penugasan_cubit.dart';
+import '../cubit/warga_laporan_cubit.dart';
+import '../cubit/warga_notifikasi_cubit.dart';
 import '../services/sesi_akun.dart';
 import '../theme/app_theme.dart';
 import 'logo_glow.dart';
 
 export 'logo_glow.dart' show LogoGlow, MerekGlow;
+
+/// Membersihkan sesi & cache tampilan Cubit saat server menolak token (401),
+/// lalu mengarahkan pengguna kembali ke halaman login.
+void tanganiSesiBerakhir(BuildContext context, {String? pesan}) {
+  try {
+    context.read<WargaLaporanCubit>().bersihkan();
+  } catch (_) {}
+  try {
+    context.read<WargaNotifikasiCubit>().bersihkan();
+  } catch (_) {}
+  try {
+    context.read<AdminLaporanCubit>().bersihkan();
+  } catch (_) {}
+  try {
+    context.read<AdminJadwalCubit>().bersihkan();
+  } catch (_) {}
+  try {
+    context.read<PetugasPenugasanCubit>().bersihkan();
+  } catch (_) {}
+  try {
+    context.read<PetugasKetersediaanCubit>().bersihkan();
+  } catch (_) {}
+
+  var sudahDitanganiAuth = false;
+  try {
+    context.read<AuthCubit>().tanganiTokenDitolak(pesan);
+    sudahDitanganiAuth = true;
+  } catch (_) {}
+  if (!sudahDitanganiAuth) {
+    SesiAkun.keluar();
+  }
+
+  Navigator.of(
+    context,
+    rootNavigator: true,
+  ).pushNamedAndRemoveUntil<Object?>('/', (_) => false);
+}
 
 enum MenuWarga {
   dashboard('Dashboard', '/'),
@@ -120,11 +165,42 @@ class _KerangkaPeranState extends State<KerangkaPeran> {
     navigator.pushNamed<Object?>(rute);
   }
 
-  void _keluar() {
+  Future<void> _keluar() async {
     if (!widget.navigasiAktif) return;
 
-    SesiAkun.keluar();
+    try {
+      context.read<WargaLaporanCubit>().bersihkan();
+    } catch (_) {}
+    try {
+      context.read<WargaNotifikasiCubit>().bersihkan();
+    } catch (_) {}
+    try {
+      context.read<AdminLaporanCubit>().bersihkan();
+    } catch (_) {}
+    try {
+      context.read<AdminJadwalCubit>().bersihkan();
+    } catch (_) {}
+    try {
+      context.read<PetugasPenugasanCubit>().bersihkan();
+    } catch (_) {}
+    try {
+      context.read<PetugasKetersediaanCubit>().bersihkan();
+    } catch (_) {}
 
+    AuthCubit? authCubit;
+    try {
+      authCubit = context.read<AuthCubit>();
+    } catch (_) {
+      authCubit = null;
+    }
+
+    if (authCubit != null) {
+      await authCubit.keluar();
+    } else {
+      SesiAkun.keluar();
+    }
+
+    if (!mounted) return;
     Navigator.of(
       context,
       rootNavigator: true,

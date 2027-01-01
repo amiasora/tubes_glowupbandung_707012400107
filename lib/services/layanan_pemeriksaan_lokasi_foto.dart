@@ -142,7 +142,7 @@ class LayananPemeriksaanLokasiFotoVision implements PemeriksaLokasiFoto {
       final statusHttpDilaporkan = payload['statusHttp'] is int
           ? payload['statusHttp'] as int
           : respons.statusCode;
-      final pesanAman = _bersihkanPesan(payload['pesan']?.toString());
+      final pesanAman = bersihkanPesan(payload['pesan']?.toString());
 
       if (respons.statusCode == 503 &&
           kodeGalat == 'LAYANAN_BELUM_DIKONFIGURASI') {
@@ -176,86 +176,10 @@ class LayananPemeriksaanLokasiFotoVision implements PemeriksaLokasiFoto {
         );
       }
 
-      final landmarks = <LandmarkVision>[];
-      final rawLandmarks = payload['landmarks'];
-      if (rawLandmarks is List) {
-        for (final item in rawLandmarks) {
-          if (item is! Map) continue;
-          final nama = item['nama']?.toString().trim() ?? '';
-          if (nama.isEmpty) continue;
-          landmarks.add(
-            LandmarkVision(
-              nama: nama,
-              skor: item['skor'] is num ? (item['skor'] as num).toDouble() : null,
-              latitude: item['latitude'] is num
-                  ? (item['latitude'] as num).toDouble()
-                  : null,
-              longitude: item['longitude'] is num
-                  ? (item['longitude'] as num).toDouble()
-                  : null,
-            ),
-          );
-        }
-      }
-
-      final barisTeks = <String>[];
-      final rawBaris = payload['barisTeks'];
-      if (rawBaris is List) {
-        for (final item in rawBaris) {
-          final t = item?.toString().trim() ?? '';
-          if (t.isNotEmpty) barisTeks.add(t);
-        }
-      } else if (payload['teksPenuh'] is String) {
-        final teks = (payload['teksPenuh'] as String).trim();
-        if (teks.isNotEmpty) {
-          barisTeks.addAll(
-            teks
-                .split(RegExp(r'\r?\n'))
-                .map((b) => b.trim())
-                .where((b) => b.isNotEmpty),
-          );
-        }
-      }
-
-      final geocoding = <String, List<KandidatGeocoding>>{};
-      final rawGeo = payload['geocoding'];
-      if (rawGeo is Map) {
-        for (final entry in rawGeo.entries) {
-          final kunci = entry.key.toString();
-          final daftar = <KandidatGeocoding>[];
-          if (entry.value is List) {
-            for (final item in entry.value as List) {
-              if (item is! Map) continue;
-              final nama = item['namaTampil']?.toString().trim() ?? '';
-              final lat = item['latitude'];
-              final lon = item['longitude'];
-              if (nama.isNotEmpty && lat is num && lon is num) {
-                daftar.add(
-                  KandidatGeocoding(
-                    namaTampil: nama,
-                    latitude: lat.toDouble(),
-                    longitude: lon.toDouble(),
-                  ),
-                );
-              }
-            }
-          }
-          geocoding[kunci] = daftar;
-        }
-      }
-
-      return AnalisisLokasiFoto.evaluasiHasilVision(
+      return evaluasiPayloadVision(
+        payload: payload,
         sidik: sidik,
-        landmarks: landmarks,
-        barisTeks: barisTeks,
-        geocoding: geocoding,
         diperiksaAtUtc: waktu,
-        sumberAnalisis:
-            payload['provider']?.toString() ?? 'Google Cloud Vision API',
-        atribusiGeocoding: payload['atribusiGeocoding']?.toString(),
-        catatanPencarianLokasi: _bersihkanPesan(
-          payload['catatanPencarianLokasi']?.toString(),
-        ),
       );
     } on TimeoutException {
       return HasilPemeriksaanLokasiFoto(
@@ -284,10 +208,110 @@ class LayananPemeriksaanLokasiFotoVision implements PemeriksaLokasiFoto {
     }
   }
 
-  static String? _bersihkanPesan(String? mentah) {
+  /// Parser bersama untuk respons JSON 200 analisis lokasi foto (baik dari
+  /// proxy lokal maupun Laravel gub-api) yang diteruskan ke mesin pencocokan
+  /// [AnalisisLokasiFoto.evaluasiHasilVision].
+  static HasilPemeriksaanLokasiFoto evaluasiPayloadVision({
+    required Map<String, Object?> payload,
+    required SidikPemeriksaanLokasiFoto sidik,
+    required DateTime diperiksaAtUtc,
+  }) {
+    final sumber =
+        payload['data'] is Map &&
+            !payload.containsKey('landmarks') &&
+            !payload.containsKey('barisTeks') &&
+            !payload.containsKey('teksPenuh')
+        ? (payload['data'] as Map).cast<String, Object?>()
+        : payload;
+
+    final landmarks = <LandmarkVision>[];
+    final rawLandmarks = sumber['landmarks'];
+    if (rawLandmarks is List) {
+      for (final item in rawLandmarks) {
+        if (item is! Map) continue;
+        final nama = item['nama']?.toString().trim() ?? '';
+        if (nama.isEmpty) continue;
+        landmarks.add(
+          LandmarkVision(
+            nama: nama,
+            skor: item['skor'] is num ? (item['skor'] as num).toDouble() : null,
+            latitude: item['latitude'] is num
+                ? (item['latitude'] as num).toDouble()
+                : null,
+            longitude: item['longitude'] is num
+                ? (item['longitude'] as num).toDouble()
+                : null,
+          ),
+        );
+      }
+    }
+
+    final barisTeks = <String>[];
+    final rawBaris = sumber['barisTeks'];
+    if (rawBaris is List) {
+      for (final item in rawBaris) {
+        final t = item?.toString().trim() ?? '';
+        if (t.isNotEmpty) barisTeks.add(t);
+      }
+    } else if (sumber['teksPenuh'] is String) {
+      final teks = (sumber['teksPenuh'] as String).trim();
+      if (teks.isNotEmpty) {
+        barisTeks.addAll(
+          teks
+              .split(RegExp(r'\r?\n'))
+              .map((b) => b.trim())
+              .where((b) => b.isNotEmpty),
+        );
+      }
+    }
+
+    final geocoding = <String, List<KandidatGeocoding>>{};
+    final rawGeo = sumber['geocoding'];
+    if (rawGeo is Map) {
+      for (final entry in rawGeo.entries) {
+        final kunci = entry.key.toString();
+        final daftar = <KandidatGeocoding>[];
+        if (entry.value is List) {
+          for (final item in entry.value as List) {
+            if (item is! Map) continue;
+            final nama = item['namaTampil']?.toString().trim() ?? '';
+            final lat = item['latitude'];
+            final lon = item['longitude'];
+            if (nama.isNotEmpty && lat is num && lon is num) {
+              daftar.add(
+                KandidatGeocoding(
+                  namaTampil: nama,
+                  latitude: lat.toDouble(),
+                  longitude: lon.toDouble(),
+                ),
+              );
+            }
+          }
+        }
+        geocoding[kunci] = daftar;
+      }
+    }
+
+    return AnalisisLokasiFoto.evaluasiHasilVision(
+      sidik: sidik,
+      landmarks: landmarks,
+      barisTeks: barisTeks,
+      geocoding: geocoding,
+      diperiksaAtUtc: diperiksaAtUtc,
+      sumberAnalisis:
+          sumber['provider']?.toString() ?? 'Google Cloud Vision API',
+      atribusiGeocoding: sumber['atribusiGeocoding']?.toString(),
+      catatanPencarianLokasi: bersihkanPesan(
+        sumber['catatanPencarianLokasi']?.toString(),
+      ),
+    );
+  }
+
+  static String? bersihkanPesan(String? mentah) {
     if (mentah == null) return null;
     final bersih = mentah
         .replaceAll(RegExp(r'AIza[0-9A-Za-z_\-]{10,}'), '[REDACTED]')
+        .replaceAll(RegExp(r'Bearer\s+\S+', caseSensitive: false), 'Bearer [REDACTED]')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     if (bersih.isEmpty) return null;

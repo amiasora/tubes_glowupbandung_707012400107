@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 
 import '../pages/beranda.dart';
@@ -6,6 +7,7 @@ import '../pages/dashboard_operasional.dart';
 import '../pages/ketersediaan_petugas.dart';
 import '../pages/login.dart';
 import '../pages/notifikasi_warga.dart';
+import '../pages/preview_redesign_gub.dart';
 import '../pages/riwayat_laporan.dart';
 import '../pages/route_tidak_dikenal.dart';
 import '../services/sesi_akun.dart';
@@ -29,8 +31,9 @@ class AppRoutes {
   static const String notifikasi = '/notifikasi';
   static const String daftarLaporanAdmin = '/admin/laporan';
   static const String ketersediaanPetugas = '/petugas/ketersediaan';
+  static const String previewRedesign = '/preview-redesign';
 
-  static Map<String, WidgetBuilder> daftarRoute() => {
+  static Map<String, WidgetBuilder> daftarRoute({bool? izinkanPreview}) => {
     kerangka: (_) => const KerangkaNavigasi(),
     login: (_) => const KerangkaNavigasi(),
     beranda: _untukPeran(PeranAkun.warga, (akun) => Beranda(idWarga: akun.id)),
@@ -66,6 +69,8 @@ class AppRoutes {
       PeranAkun.petugas,
       (akun) => DashboardPetugas(akun: akun, rute: '/petugas/notifikasi'),
     ),
+    if (izinkanPreview ?? kDebugMode)
+      previewRedesign: (_) => const PreviewRedesignGubPage(),
   };
 
   static WidgetBuilder _untukPeran(
@@ -86,11 +91,26 @@ class AppRoutes {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: _untukPeran(PeranAkun.admin, (akun) {
-          final id = settings.arguments;
+          final arg = settings.arguments;
+          int? idAwal;
+          String? kodeAwal;
+          if (arg is int && arg > 0) {
+            idAwal = arg;
+          } else if (arg is String && arg.trim().isNotEmpty) {
+            kodeAwal = arg.trim();
+          } else if (arg is Map) {
+            final rawId = arg['idLaporan'];
+            final rawKode = arg['kodeLaporan'];
+            if (rawId is int && rawId > 0) idAwal = rawId;
+            if (rawKode is String && rawKode.trim().isNotEmpty) {
+              kodeAwal = rawKode.trim();
+            }
+          }
           return DashboardAdmin(
             akun: akun,
             daftarLengkap: true,
-            idLaporanAwal: id is int && id > 0 ? id : null,
+            idLaporanAwal: idAwal,
+            kodeLaporanAwal: kodeAwal,
           );
         }),
       );
@@ -100,17 +120,32 @@ class AppRoutes {
       settings: settings,
       builder: _untukPeran(PeranAkun.warga, (akun) {
         final argumen = settings.arguments;
-        final idLaporan = argumen is Map<String, int>
-            ? argumen['idLaporan']
-            : null;
-        if (idLaporan == null || idLaporan < 1) {
+        int? idLaporan;
+        String? kodeLaporan;
+        if (argumen is Map) {
+          final rawId = argumen['idLaporan'];
+          final rawKode = argumen['kodeLaporan'];
+          if (rawId is int && rawId > 0) idLaporan = rawId;
+          if (rawKode is String && rawKode.trim().isNotEmpty) {
+            kodeLaporan = rawKode.trim();
+          }
+        } else if (argumen is String && argumen.trim().isNotEmpty) {
+          kodeLaporan = argumen.trim();
+        }
+        if ((idLaporan == null || idLaporan < 1) &&
+            (kodeLaporan == null || kodeLaporan.isEmpty)) {
           return const RouteTidakDikenal(
             namaRoute: 'Data detail laporan tidak valid',
           );
         }
 
         // Pemilik dibaca dari sesi, sehingga argumen rute hanya memilih laporan.
-        return DetailLaporanTersimpan(idLaporan: idLaporan, idWarga: akun.id);
+        return DetailLaporanTersimpan(
+          idLaporan: idLaporan ?? 0,
+          kodeLaporan: kodeLaporan,
+          idWarga: akun.id,
+          namaWarga: akun.nama,
+        );
       }),
     );
   }

@@ -138,3 +138,187 @@ class SlotKetersediaan {
   String get label =>
       '${jamMulai.replaceAll(':', '.')}–${jamSelesai.replaceAll(':', '.')}';
 }
+
+/// Pilihan status ketersediaan yang dikirim server pada `GET /api/petugas/ketersediaan`.
+class PilihanStatusKetersediaanApi {
+  const PilihanStatusKetersediaanApi({
+    required this.kode,
+    required this.label,
+    this.deskripsi,
+  });
+
+  final String kode;
+  final String label;
+  final String? deskripsi;
+
+  static String formatLabelFallback(String kode) {
+    final bersih = kode.trim();
+    if (bersih.isEmpty) return 'Belum tercatat';
+    return switch (bersih.toLowerCase()) {
+      'tersedia' => 'Tersedia',
+      'tidak_tersedia' => 'Tidak Tersedia',
+      'cuti' => 'Cuti',
+      'izin' => 'Izin',
+      'sakit' => 'Sakit',
+      'sedang_bertugas' => 'Sedang Bertugas',
+      'nonaktif' => 'Nonaktif',
+      _ => bersih
+          .split(RegExp(r'[_\-\s]+'))
+          .where((kata) => kata.isNotEmpty)
+          .map(
+            (kata) =>
+                '${kata[0].toUpperCase()}${kata.substring(1).toLowerCase()}',
+          )
+          .join(' '),
+    };
+  }
+}
+
+/// Data profil & status ketersediaan Petugas mode API (`GET/PUT /api/petugas/ketersediaan`).
+class KetersediaanPetugasApi {
+  const KetersediaanPetugasApi({
+    required this.nama,
+    required this.statusKetersediaan,
+    this.userId,
+    this.email,
+    this.kodePegawai,
+    this.peranOperasional,
+    this.peranOperasionalLabel,
+    this.aktif = true,
+    this.statusKetersediaanLabel,
+    this.catatanKetersediaan = '',
+    this.jumlahPenugasanAktif = 0,
+    this.pilihanStatus = const <PilihanStatusKetersediaanApi>[],
+    this.polaMingguan = const <HariKetersediaan, List<int>>{},
+    this.mendukungKetersediaanMingguan = false,
+    this.polaMingguanTersimpan = false,
+    this.zonaWaktu = 'Asia/Jakarta',
+    this.daftarHari = const <String>[
+      'senin',
+      'selasa',
+      'rabu',
+      'kamis',
+      'jumat',
+      'sabtu',
+      'minggu',
+    ],
+    this.totalSlotMingguan,
+    this.diperbaruiAtUtc,
+  });
+
+  final int? userId;
+  final String nama;
+  final String? email;
+  final String? kodePegawai;
+  final String? peranOperasional;
+  final String? peranOperasionalLabel;
+  final bool aktif;
+  final String statusKetersediaan;
+  final String? statusKetersediaanLabel;
+  final String catatanKetersediaan;
+  final int jumlahPenugasanAktif;
+  final List<PilihanStatusKetersediaanApi> pilihanStatus;
+  final Map<HariKetersediaan, List<int>> polaMingguan;
+  final bool mendukungKetersediaanMingguan;
+  final bool polaMingguanTersimpan;
+  final String zonaWaktu;
+  final List<String> daftarHari;
+  final int? totalSlotMingguan;
+  final DateTime? diperbaruiAtUtc;
+
+  /// Alias kompatibilitas dengan kode lama.
+  bool get mendukungPolaMingguan => mendukungKetersediaanMingguan;
+
+  int get jumlahSlotMingguanAktif =>
+      totalSlotMingguan ??
+      polaMingguan.values.fold<int>(0, (total, jam) => total + jam.length);
+
+  /// `true` bila backend mendukung ketersediaan mingguan, tetapi petugas
+  /// belum pernah menyimpan pola (`ketersediaan_mingguan == null`).
+  bool get belumPernahIsiPolaMingguan =>
+      mendukungKetersediaanMingguan && !polaMingguanTersimpan;
+
+  /// `true` bila petugas sengaja menyimpan pola kosong (`{}` / 0 jam aktif).
+  bool get sengajaTanpaJamAktif =>
+      mendukungKetersediaanMingguan &&
+      polaMingguanTersimpan &&
+      jumlahSlotMingguanAktif == 0;
+
+  static String ringkasRentangJam(Iterable<int> jamSet) {
+    final urut = jamSet.toSet().toList()..sort();
+    if (urut.isEmpty) return 'Libur';
+    final rentang = <String>[];
+    var awal = urut.first;
+    var sebelum = urut.first;
+    for (var i = 1; i < urut.length; i++) {
+      if (urut[i] == sebelum + 1) {
+        sebelum = urut[i];
+      } else {
+        rentang.add(
+          '${SlotKetersediaan.formatJamTampil(awal)}–${SlotKetersediaan.formatJamTampil(sebelum + 1)}',
+        );
+        awal = urut[i];
+        sebelum = urut[i];
+      }
+    }
+    rentang.add(
+      '${SlotKetersediaan.formatJamTampil(awal)}–${SlotKetersediaan.formatJamTampil(sebelum + 1)}',
+    );
+    return rentang.join(', ');
+  }
+
+  String get labelStatusAktif {
+    for (final item in pilihanStatus) {
+      if (item.kode == statusKetersediaan) return item.label;
+    }
+    final eksplisit = statusKetersediaanLabel?.trim() ?? '';
+    if (eksplisit.isNotEmpty) return eksplisit;
+    return PilihanStatusKetersediaanApi.formatLabelFallback(statusKetersediaan);
+  }
+
+  String get labelPeranTampil {
+    final eksplisit = peranOperasionalLabel?.trim() ?? '';
+    if (eksplisit.isNotEmpty) return eksplisit;
+    final kode = peranOperasional?.trim().toLowerCase() ?? '';
+    return switch (kode) {
+      'driver' => 'Driver',
+      'petugas_angkut' => 'Petugas Angkut',
+      '' => 'Belum tercatat',
+      _ => PilihanStatusKetersediaanApi.formatLabelFallback(kode),
+    };
+  }
+
+  KetersediaanPetugasApi copyWith({
+    List<PilihanStatusKetersediaanApi>? pilihanStatus,
+    Map<HariKetersediaan, List<int>>? polaMingguan,
+    bool? mendukungKetersediaanMingguan,
+    bool? polaMingguanTersimpan,
+    String? zonaWaktu,
+    List<String>? daftarHari,
+    int? totalSlotMingguan,
+  }) {
+    return KetersediaanPetugasApi(
+      userId: userId,
+      nama: nama,
+      email: email,
+      kodePegawai: kodePegawai,
+      peranOperasional: peranOperasional,
+      peranOperasionalLabel: peranOperasionalLabel,
+      aktif: aktif,
+      statusKetersediaan: statusKetersediaan,
+      statusKetersediaanLabel: statusKetersediaanLabel,
+      catatanKetersediaan: catatanKetersediaan,
+      jumlahPenugasanAktif: jumlahPenugasanAktif,
+      pilihanStatus: pilihanStatus ?? this.pilihanStatus,
+      polaMingguan: polaMingguan ?? this.polaMingguan,
+      mendukungKetersediaanMingguan:
+          mendukungKetersediaanMingguan ?? this.mendukungKetersediaanMingguan,
+      polaMingguanTersimpan:
+          polaMingguanTersimpan ?? this.polaMingguanTersimpan,
+      zonaWaktu: zonaWaktu ?? this.zonaWaktu,
+      daftarHari: daftarHari ?? this.daftarHari,
+      totalSlotMingguan: totalSlotMingguan ?? this.totalSlotMingguan,
+      diperbaruiAtUtc: diperbaruiAtUtc,
+    );
+  }
+}

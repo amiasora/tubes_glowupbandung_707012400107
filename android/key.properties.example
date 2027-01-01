@@ -1,0 +1,6 @@
+# Salin file ini menjadi `android/key.properties` (dikecualikan dari Git)
+# untuk menandatangani release APK Android dengan keystore Anda.
+storePassword=ISI_PASSWORD_KEYSTORE
+keyPassword=ISI_PASSWORD_KEY
+keyAlias=gub_release
+storeFile=../gub-release.jks

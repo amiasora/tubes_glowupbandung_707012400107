@@ -37,3 +37,62 @@ class NotifikasiLaporan {
             : DateTime.parse(map['dibaca_at_utc'] as String).toUtc(),
       );
 }
+
+/// Item notifikasi Warga pada mode API (`GET /api/warga/notifikasi`).
+class NotifikasiWargaApi {
+  const NotifikasiWargaApi({
+    required this.id,
+    required this.judul,
+    required this.pesan,
+    required this.dibuatAtUtc,
+    this.jenis,
+    this.kodeLaporan,
+    this.laporanId,
+    this.dibacaAtUtc,
+    this.sudahDibaca = false,
+  });
+
+  final int id;
+  final String judul;
+  final String pesan;
+  final String? jenis;
+  final String? kodeLaporan;
+  final int? laporanId;
+  final DateTime dibuatAtUtc;
+  final DateTime? dibacaAtUtc;
+  final bool sudahDibaca;
+
+  bool get bisaBukaDetail =>
+      kodeLaporan != null && kodeLaporan!.trim().isNotEmpty;
+
+  NotifikasiWargaApi copyWith({
+    bool? sudahDibaca,
+    DateTime? dibacaAtUtc,
+    bool hapusDibacaAt = false,
+  }) {
+    return NotifikasiWargaApi(
+      id: id,
+      judul: judul,
+      pesan: pesan,
+      jenis: jenis,
+      kodeLaporan: kodeLaporan,
+      laporanId: laporanId,
+      dibuatAtUtc: dibuatAtUtc,
+      dibacaAtUtc: hapusDibacaAt ? null : (dibacaAtUtc ?? this.dibacaAtUtc),
+      sudahDibaca: sudahDibaca ?? this.sudahDibaca,
+    );
+  }
+}
+
+/// Respons daftar notifikasi Warga dari server (`data` + `meta`).
+class DaftarNotifikasiWargaApi {
+  const DaftarNotifikasiWargaApi({
+    required this.items,
+    required this.total,
+    required this.belumDibaca,
+  });
+
+  final List<NotifikasiWargaApi> items;
+  final int total;
+  final int belumDibaca;
+}

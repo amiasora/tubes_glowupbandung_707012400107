@@ -1,0 +1,3 @@
+# Salin file ini menjadi `android/local.maps.properties` (dikecualikan dari Git)
+# lalu isi dengan Google Maps SDK for Android API Key milik Anda.
+GUB_MAPS_ANDROID_API_KEY=ISI_DENGAN_GOOGLE_MAPS_ANDROID_API_KEY_ANDA
